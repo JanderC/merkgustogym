@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Award, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShoppingCart, Store, Timer, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
+import { ArrowLeftRight, Award, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShieldCheck, ShoppingCart, Store, Timer, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -131,6 +131,7 @@ const panelNav: Array<{ grupo: string; items: ItemNav[] }> = [
     grupo: 'Administración',
     items: [
       { to: '/panel/equipo', label: 'Equipo', icon: UserCog, soloDueno: true },
+      { to: '/panel/auditoria', label: 'Auditoría', icon: ShieldCheck, soloDueno: true },
       { to: '/panel/ajustes', label: 'Ajustes', icon: Settings, soloDueno: true },
     ],
   },

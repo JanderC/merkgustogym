@@ -12,13 +12,13 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fecha, finPlan, hoyISO } from '../lib/format';
+import { fecha, finPlan, hoyISO, sumarDias } from '../lib/format';
 import { useCatalogo } from '../lib/hooks';
 import { fmt } from '../lib/monedas';
 import type { MembresiaCliente, PersonalizadoSocio, Plan, SocioLista } from '../lib/types';
 import { EntrenadorAvatar } from './entrenadores';
 import { SocioPicker } from './socios';
-import { Avatar, cx, Field, Modal } from './ui';
+import { Avatar, cx, Field, Modal, Tabs } from './ui';
 
 export const useEsGestion = () => {
   const { user } = useAuth();
@@ -58,6 +58,84 @@ function Fechas({ inicio, fin, setInicio, setFin }: { inicio: string; fin: strin
 // ═════════════ Editar membresía ═════════════
 
 export function EditarMembresiaModal({ socioId, m, onClose, onDone }: { socioId: string; m: MembresiaCliente; onClose: () => void; onDone: () => void }) {
+  const [modo, setModo] = useState<'correr' | 'fechas'>('correr');
+  return (
+    <Modal title={`Editar membresía · ${m.plan}`} size="sm" onClose={onClose}>
+      <AvisoSinCaja />
+      <div className="mb-4">
+        <Tabs
+          value={modo}
+          onChange={setModo}
+          items={[
+            { value: 'correr', label: 'Correr días' },
+            { value: 'fechas', label: 'Cambiar fechas o plan' },
+          ]}
+        />
+      </div>
+      {modo === 'correr' ? <CorrerDias socioId={socioId} m={m} onClose={onClose} onDone={onDone} /> : <CambiarFechas socioId={socioId} m={m} onClose={onClose} onDone={onDone} />}
+    </Modal>
+  );
+}
+
+/** Correr días: ej. el gimnasio cerró 3 días → +3. Arrastra también las renovaciones ya pagadas. */
+function CorrerDias({ socioId, m, onClose, onDone }: { socioId: string; m: MembresiaCliente; onClose: () => void; onDone: () => void }) {
+  const [dias, setDias] = useState(1);
+  const [soloFin, setSoloFin] = useState(true);
+  const [motivo, setMotivo] = useState('');
+  const ini = m.fechaInicio.slice(0, 10);
+  const fin = m.fechaFin.slice(0, 10);
+  const nuevoIni = soloFin ? ini : sumarDias(ini, dias);
+  const nuevoFin = sumarDias(fin, dias);
+  const g = useMutation({
+    mutationFn: () => api<{ renovacionesCorridas: number }>(`/socios/${socioId}/membresias/${m.id}/correr`, { body: { dias, soloFin, motivo } }),
+    onSuccess: (r) => (toast.success(`Listo: ahora vence el ${fecha(nuevoFin)}`, { description: r.renovacionesCorridas ? `También se corrieron ${r.renovacionesCorridas} renovación(es) ya pagadas.` : 'El lector ya recibe la nueva fecha.' }), onDone(), onClose()),
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <div className="grid gap-4">
+      <div>
+        <span className="label">¿Cuántos días?</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[-7, -3, -1, 1, 3, 7, 15].map((n) => (
+            <button key={n} type="button" onClick={() => setDias(n)} className={cx('chip cursor-pointer tnum', dias === n ? 'border-flame-500/60 bg-flame-500/10 text-flame-300' : 'border-white/10 text-steel-300')}>
+              {n > 0 ? `+${n}` : n}
+            </button>
+          ))}
+          <input className="input tnum h-9 w-20 py-1" inputMode="numeric" value={dias} onChange={(e) => setDias(Math.max(-60, Math.min(60, Number(e.target.value.replace(/[^\d-]/g, '')) || 0)))} />
+        </div>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(
+          [
+            { v: true, t: 'Solo el vencimiento', d: 'Le suma o quita días al final' },
+            { v: false, t: 'Toda la membresía', d: 'Mueve inicio y vencimiento' },
+          ] as const
+        ).map((o) => (
+          <button key={String(o.v)} type="button" onClick={() => setSoloFin(o.v)} className={cx('rounded-xl border p-2.5 text-left', soloFin === o.v ? 'border-flame-500/60 bg-flame-500/[0.08]' : 'border-white/[0.07]')}>
+            <p className="text-sm font-bold text-steel-100">{o.t}</p>
+            <p className="text-[11px] text-steel-500">{o.d}</p>
+          </button>
+        ))}
+      </div>
+      <div className="rounded-xl bg-white/[0.03] p-3 text-sm">
+        <p className="text-steel-400">
+          Hoy: {fecha(ini)} → {fecha(fin)}
+        </p>
+        <p className={cx('font-bold', nuevoFin < nuevoIni ? 'text-bad' : 'text-ok')}>
+          Queda: {fecha(nuevoIni)} → {fecha(nuevoFin)}
+        </p>
+      </div>
+      <Field label="Motivo">
+        <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. el gimnasio cerró por mantenimiento" />
+      </Field>
+      <button className="btn-primary" disabled={!dias || nuevoFin < nuevoIni || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
+        <Check className="h-4 w-4" /> {g.isPending ? 'Guardando…' : `Correr ${dias > 0 ? '+' : ''}${dias} día(s)`}
+      </button>
+    </div>
+  );
+}
+
+function CambiarFechas({ socioId, m, onClose, onDone }: { socioId: string; m: MembresiaCliente; onClose: () => void; onDone: () => void }) {
   const [inicio, setInicio] = useState(m.fechaInicio.slice(0, 10));
   const [fin, setFin] = useState(m.fechaFin.slice(0, 10));
   const [planId, setPlanId] = useState(m.planId);
@@ -73,47 +151,38 @@ export function EditarMembresiaModal({ socioId, m, onClose, onDone }: { socioId:
     onError: (e: Error) => toast.error(e.message),
   });
   return (
-    <Modal
-      title="Editar membresía"
-      size="sm"
-      onClose={onClose}
-      footer={
-        <button className="btn-primary" disabled={!cambio || fin < inicio || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
-          <Check className="h-4 w-4" /> {g.isPending ? 'Guardando…' : 'Guardar cambios'}
-        </button>
-      }
-    >
-      <AvisoSinCaja />
-      <div className="grid gap-4">
-        <Field label="Plan" hint={planId !== m.planId ? 'Solo cambia el nombre del plan: el precio que pagó queda igual.' : undefined}>
-          <select className="input" value={planId} onChange={(e) => setPlanId(Number(e.target.value))}>
-            {opciones.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-                {p.id === m.planId ? ' (actual)' : ''}
-              </option>
-            ))}
-            {!opciones.length && <option value={m.planId}>{m.plan}</option>}
-          </select>
-        </Field>
-        <div>
-          <Fechas inicio={inicio} fin={fin} setInicio={setInicio} setFin={setFin} />
-          {elegido && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <button type="button" className="chip border-white/10 text-steel-300 hover:border-flame-500/40" onClick={() => setFin(finPlan(elegido, inicio))}>
-                Calcular vencimiento ({elegido.duracion ?? elegido.nombre})
-              </button>
-              <button type="button" className="chip border-white/10 text-steel-300 hover:border-flame-500/40" onClick={() => setInicio(hoyISO())}>
-                Empezar hoy
-              </button>
-            </div>
-          )}
-        </div>
-        <Field label="Motivo del cambio">
-          <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. se inscribió el lunes, pagó antes del sistema…" />
-        </Field>
+    <div className="grid gap-4">
+      <Field label="Plan" hint={planId !== m.planId ? 'Solo cambia el nombre del plan: el precio que pagó queda igual.' : undefined}>
+        <select className="input" value={planId} onChange={(e) => setPlanId(Number(e.target.value))}>
+          {opciones.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nombre}
+              {p.id === m.planId ? ' (actual)' : ''}
+            </option>
+          ))}
+          {!opciones.length && <option value={m.planId}>{m.plan}</option>}
+        </select>
+      </Field>
+      <div>
+        <Fechas inicio={inicio} fin={fin} setInicio={setInicio} setFin={setFin} />
+        {elegido && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button type="button" className="chip border-white/10 text-steel-300 hover:border-flame-500/40" onClick={() => setFin(finPlan(elegido, inicio))}>
+              Calcular vencimiento ({elegido.duracion ?? elegido.nombre})
+            </button>
+            <button type="button" className="chip border-white/10 text-steel-300 hover:border-flame-500/40" onClick={() => setInicio(hoyISO())}>
+              Empezar hoy
+            </button>
+          </div>
+        )}
       </div>
-    </Modal>
+      <Field label="Motivo del cambio">
+        <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. se inscribió el lunes, pagó antes del sistema…" />
+      </Field>
+      <button className="btn-primary" disabled={!cambio || fin < inicio || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
+        <Check className="h-4 w-4" /> {g.isPending ? 'Guardando…' : 'Guardar cambios'}
+      </button>
+    </div>
   );
 }
 

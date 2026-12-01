@@ -443,6 +443,8 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
           </>
         )}
 
+        {esDueno && <HistorialCambios socioId={s.id} />}
+
         <ProgresoSocio socioId={s.id} nombre={s.nombre} telefono={s.telefono} />
 
         <h4 className="label mt-7">Últimas entradas</h4>
@@ -501,5 +503,31 @@ function CortesiaModal({ socioId, nombre, onClose, onDone }: { socioId: string; 
         </Field>
       </div>
     </Modal>
+  );
+}
+
+/** Últimos cambios hechos a este cliente (auditoría, solo el dueño). */
+function HistorialCambios({ socioId }: { socioId: string }) {
+  const { data } = useQuery({
+    queryKey: ['auditoria', 'socio', socioId],
+    queryFn: () => api<{ total: number; filas: Array<{ id: number; fecha: string; usuario: string; texto: string }> }>('/auditoria', { query: { socioId, porPagina: 10 } }),
+  });
+  if (!data?.filas.length) return null;
+  return (
+    <>
+      <h4 className="label mt-7">Historial de cambios</h4>
+      <div className="space-y-1.5">
+        {data.filas.map((f) => (
+          <p key={f.id} className="text-xs text-steel-400">
+            <span className="tnum text-steel-500">{fechaHora(f.fecha)}</span> · <b className="text-steel-200">{f.usuario}</b> — {f.texto}
+          </p>
+        ))}
+        {data.total > data.filas.length && (
+          <Link to="/panel/auditoria" className="text-xs font-bold text-flame-400 hover:underline">
+            Ver todo en Auditoría ({data.total})
+          </Link>
+        )}
+      </div>
+    </>
   );
 }

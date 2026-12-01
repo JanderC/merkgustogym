@@ -8,15 +8,19 @@ import { CalendarClock, CalendarX2, Check, DoorOpen, Pencil, Phone, RefreshCw, S
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { EditarMembresiaModal, useEsGestion } from '../../components/AjustesAdmin';
 import { telefonoOk } from '../../components/ClienteNuevo';
 import { SocioDrawer, useBuscarSocios } from '../../components/socios';
 import { Paginacion, Th, useTabla } from '../../components/Tabla';
 import { Avatar, cx, Empty, Loading, Modal, PageHeader } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fecha, hace } from '../../lib/format';
+import type { SocioDetalle } from '../../lib/types';
 
 type Estado = 'vigente' | 'por_vencer' | 'vence_hoy' | 'por_empezar' | 'congelada' | 'vencida';
 interface FilaMembresia {
+  /** Membresía que cubre hoy (para editarla / correr días) */
+  membresiaActualId?: string | null;
   socioId: string;
   codigo: number;
   nombre: string;
@@ -155,8 +159,32 @@ function TelefonoEditable({ socioId, telefono }: { socioId: string; telefono: st
 }
 
 /** Tarjeta grande: lo que la cajera le dice al cliente. */
+/** Editar / correr días de la membresía actual (solo dueño y administración). */
+function EditarActual({ f, onClose }: { f: FilaMembresia; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['socio', f.socioId], queryFn: () => api<SocioDetalle>(`/socios/${f.socioId}`) });
+  const m = data ? (data.membresias.find((x) => x.id === f.membresiaActualId) ?? data.membresias.find((x) => x.estado === 'activa')) : undefined;
+  useEffect(() => {
+    if (data && !m) {
+      toast.warning('No tiene una membresía activa para editar');
+      onClose();
+    }
+  }, [data, m]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!m) return null;
+  return (
+    <EditarMembresiaModal
+      socioId={f.socioId}
+      m={m}
+      onClose={onClose}
+      onDone={() => ['membresias', 'socio', 'socios'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }))}
+    />
+  );
+}
+
 function TarjetaDias({ f, onFicha, onCobrar }: { f: FilaMembresia; onFicha: () => void; onCobrar: () => void }) {
   const qc = useQueryClient();
+  const gestion = useEsGestion();
+  const [editar, setEditar] = useState(false);
   const t = textoDias(f);
   const c = tono[f.estado];
   const total = f.desde && f.hasta ? Math.max(1, Math.round((Date.parse(f.hasta) - Date.parse(f.desde)) / 86_400_000) + 1) : 1;
@@ -246,10 +274,16 @@ function TarjetaDias({ f, onFicha, onCobrar }: { f: FilaMembresia; onFicha: () =
             <ScanFace className="h-4 w-4" /> Reenviar al lector
           </button>
         )}
+        {gestion && f.estado !== 'congelada' && (f.membresiaActualId || f.estado === 'vencida') && (
+          <button className="btn-ghost" onClick={() => setEditar(true)} title="Mover días o cambiar fechas (no pasa por caja)">
+            <Pencil className="h-4 w-4" /> Editar / correr días
+          </button>
+        )}
         <button className="btn-ghost ml-auto" onClick={onFicha}>
           <UserRound className="h-4 w-4" /> Ver ficha (congelar, rostro, historial)
         </button>
       </div>
+      {editar && <EditarActual f={f} onClose={() => setEditar(false)} />}
     </div>
   );
 }

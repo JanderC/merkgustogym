@@ -28,6 +28,7 @@ import Catalogo from './pages/dueno/Catalogo';
 import Cierres from './pages/dueno/Cierres';
 import CajaEnVivo from './pages/dueno/CajaEnVivo';
 import Equipo from './pages/dueno/Equipo';
+import Auditoria from './pages/dueno/Auditoria';
 import Reportes from './pages/dueno/Reportes';
 import Resumen from './pages/dueno/Resumen';
 import Ventas from './pages/dueno/Ventas';
@@ -108,6 +109,7 @@ export default function App() {
         <Route path="catalogo" element={<Protegido roles={DUENO}><Catalogo /></Protegido>} />
         <Route path="inventario" element={<Protegido roles={GESTION}><Inventario /></Protegido>} />
         <Route path="equipo" element={<Protegido roles={DUENO}><Equipo /></Protegido>} />
+        <Route path="auditoria" element={<Protegido roles={DUENO}><Auditoria /></Protegido>} />
         <Route path="whatsapp" element={<Protegido roles={DUENO}><WhatsApp /></Protegido>} />
         <Route path="biometrico" element={<Protegido roles={DUENO}><Biometrico /></Protegido>} />
         <Route path="ajustes" element={<Protegido roles={DUENO}><Ajustes /></Protegido>} />
