@@ -15,7 +15,7 @@ import { api } from '../../lib/api';
 import { duracion, fecha, fechaDia, finPlan, hoyISO, sumarDias } from '../../lib/format';
 import { MovimientoModal } from './MiTurno';
 import { useCatalogo, useTurno } from '../../lib/hooks';
-import { fmt, type Moneda } from '../../lib/monedas';
+import { fmt, leerMonto, type Moneda } from '../../lib/monedas';
 import type { Deuda, EntrenadorPersonalizado, Plan, Producto, SocioDetalle, SocioLista } from '../../lib/types';
 
 interface ClienteSel {
@@ -45,6 +45,10 @@ type Linea = {
   entrenadorId?: string;
   periodo?: 'meses' | 'semanas';
   ent?: EntrenadorPersonalizado;
+  /** Precio por periodo distinto de la tarifa (acordado con este cliente) */
+  especial?: boolean;
+  /** La cajera lo cambió en este ticket: se envía y queda guardado para el cliente */
+  precioEditado?: boolean;
 };
 
 /** Clase con precio que se puede cobrar (GET /pos/clases). */
@@ -186,13 +190,24 @@ export default function Cobrar() {
     ]);
 
   const tarifa = (e: EntrenadorPersonalizado, periodo: 'meses' | 'semanas') => (periodo === 'meses' ? e.mensual : (e.semanal ?? e.mensual));
-  const ponerPersonalizado = (e: EntrenadorPersonalizado, periodo: 'meses' | 'semanas' = 'meses') =>
+  /** Precio para este cliente: el especial que tiene guardado o la tarifa del entrenador. */
+  const precioPara = (e: EntrenadorPersonalizado, periodo: 'meses' | 'semanas', socio?: SocioDetalle) => {
+    const esp = (socio ?? ficha)?.preciosPersonalizado?.find((x) => x.entrenadorId === e.id && x.periodo === periodo);
+    return esp ? { precio: esp.precio, especial: esp.precio !== tarifa(e, periodo) } : { precio: tarifa(e, periodo), especial: false };
+  };
+  const ponerPersonalizado = (e: EntrenadorPersonalizado, periodo: 'meses' | 'semanas' = 'meses', socio?: SocioDetalle) => {
+    // Si el cliente paga por semana (o tiene precio especial por semana), se arranca por semana
+    const pers = (socio ?? ficha)?.preciosPersonalizado?.find((x) => x.entrenadorId === e.id);
+    const per = pers && e.semanal ? pers.periodo : periodo;
     setLineas((ls) => [
       ...ls.filter((l) => l.key !== `e${e.id}`),
-      { key: `e${e.id}`, tipo: 'personalizado', id: 0, entrenadorId: e.id, ent: e, periodo, nombre: `Personalizado con ${e.nombre}`, precio: tarifa(e, periodo), moneda: e.moneda, cantidad: 1 },
+      { key: `e${e.id}`, tipo: 'personalizado', id: 0, entrenadorId: e.id, ent: e, periodo: per, nombre: `Personalizado con ${e.nombre}`, ...precioPara(e, per, socio), moneda: e.moneda, cantidad: 1 },
     ]);
+  };
   const cambiarPeriodo = (key: string, periodo: 'meses' | 'semanas') =>
-    setLineas((ls) => ls.map((l) => (l.key === key && l.ent ? { ...l, periodo, precio: tarifa(l.ent, periodo), cantidad: 1 } : l)));
+    setLineas((ls) => ls.map((l) => (l.key === key && l.ent ? { ...l, periodo, ...precioPara(l.ent, periodo), precioEditado: false, cantidad: 1 } : l)));
+  const cambiarPrecioPz = (key: string, precio: number | null) =>
+    setLineas((ls) => ls.map((l) => (l.key === key && l.ent ? { ...l, precio: precio ?? tarifa(l.ent, l.periodo!), especial: precio !== null && precio !== tarifa(l.ent, l.periodo!), precioEditado: true } : l)));
   const addPersonalizado = (e: EntrenadorPersonalizado) => {
     if (!cliente) {
       toast.warning('Primero busca o registra al cliente', { description: 'El personalizado queda a nombre del cliente y su entrenador lo ve en su app.' });
@@ -200,6 +215,12 @@ export default function Cobrar() {
     }
     ponerPersonalizado(e);
   };
+
+  // Cuando llega la ficha del cliente, el personalizado toma su precio especial (si no se cambió a mano)
+  useEffect(() => {
+    if (!ficha) return;
+    setLineas((ls) => ls.map((l) => (l.tipo === 'personalizado' && l.ent && !l.precioEditado ? { ...l, ...precioPara(l.ent, l.periodo!, ficha) } : l)));
+  }, [ficha]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ?cliente=ID[&plan=ID | &personalizado=ENTRENADOR] → preselecciona (viene de "Renovar")
   const clienteParam = params.get('cliente');
@@ -214,7 +235,7 @@ export default function Cobrar() {
     if (p && p.personas === 1) ponerPlan(p);
     const e = cat.entrenadores?.find((x) => x.id === pzParam);
     if (e) {
-      ponerPersonalizado(e);
+      ponerPersonalizado(e, 'meses', pre);
       setTab('personalizado');
     } else if (pzParam) toast.warning('Ese entrenador no tiene tarifa de personalizado activa');
     if (claseParam) {
@@ -332,7 +353,7 @@ export default function Cobrar() {
               : l.tipo === 'clase'
                 ? { tipo: 'clase', claseId: l.id }
                 : l.tipo === 'personalizado'
-                ? { tipo: 'personalizado', entrenadorId: l.entrenadorId, periodo: l.periodo, cantidad: l.cantidad }
+                ? { tipo: 'personalizado', entrenadorId: l.entrenadorId, periodo: l.periodo, cantidad: l.cantidad, ...(l.precioEditado && { precioEspecial: l.especial ? l.precio : null }) }
                 : l.tipo === 'abono'
                 ? { tipo: 'abono', deudaId: l.id, monto: l.precio }
                 : { tipo: 'producto', id: l.id, cantidad: l.cantidad },
@@ -705,7 +726,7 @@ export default function Cobrar() {
                     )}
                   </div>
                   {l.acompanantes && l.acompanantes.length > 0 && <p className="ml-8 mt-1 text-xs text-steel-400">+ {l.acompanantes.map((a) => a.nombre).join(', ')}</p>}
-                  {l.tipo === 'personalizado' && l.ent && <LineaPersonalizado l={l} ficha={ficha} onPeriodo={(per) => cambiarPeriodo(l.key, per)} />}
+                  {l.tipo === 'personalizado' && l.ent && <LineaPersonalizado l={l} ficha={ficha} onPeriodo={(per) => cambiarPeriodo(l.key, per)} onPrecio={(pr) => cambiarPrecioPz(l.key, pr)} tarifaBase={tarifa(l.ent, l.periodo!)} />}
                   {l.tipo === 'membresia' &&
                     cliente &&
                     (() => {
@@ -832,8 +853,22 @@ export default function Cobrar() {
 }
 
 /** Renglón del personalizado en el ticket: por mes o por semana, y hasta cuándo queda. */
-function LineaPersonalizado({ l, ficha, onPeriodo }: { l: Linea; ficha: SocioDetalle | undefined; onPeriodo: (p: 'meses' | 'semanas') => void }) {
+function LineaPersonalizado({
+  l,
+  ficha,
+  onPeriodo,
+  onPrecio,
+  tarifaBase,
+}: {
+  l: Linea;
+  ficha: SocioDetalle | undefined;
+  onPeriodo: (p: 'meses' | 'semanas') => void;
+  onPrecio: (precio: number | null) => void;
+  tarifaBase: number;
+}) {
   const ent = l.ent!;
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState('');
   const actual = ficha?.personalizados?.find((p) => p.entrenadorId === l.entrenadorId);
   // Igual que en el servidor: si sigue vigente con el mismo entrenador, continúa desde su vencimiento
   const sigue = !!actual?.hasta && actual.hasta >= hoyISO() && actual.estado !== 'vencido';
@@ -859,6 +894,57 @@ function LineaPersonalizado({ l, ficha, onPeriodo }: { l: Linea; ficha: SocioDet
           </button>
         ))}
       </div>
+      {/* Precio especial: el entrenador le deja más barato a este cliente (queda guardado para sus renovaciones) */}
+      {editando ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            className="input tnum h-8 w-28 py-1 text-sm"
+            inputMode="decimal"
+            autoFocus
+            value={texto}
+            placeholder={String(tarifaBase)}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const n = leerMonto(texto);
+                if (n > 0) onPrecio(n);
+                setEditando(false);
+              }
+            }}
+          />
+          <button
+            className="btn-primary btn-sm h-8"
+            onClick={() => {
+              const n = leerMonto(texto);
+              if (n > 0) onPrecio(n);
+              setEditando(false);
+            }}
+          >
+            Listo
+          </button>
+          <button className="btn-ghost btn-sm h-8" onClick={() => setEditando(false)}>
+            Cancelar
+          </button>
+        </div>
+      ) : (
+        <p className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {l.especial ? (
+            <>
+              <span className="chip border-sky-400/30 bg-sky-400/[0.08] text-sky-200">
+                Precio especial {fmt(l.precio, l.moneda)} {l.periodo === 'meses' ? 'al mes' : 'a la semana'}
+              </span>
+              <span className="text-steel-500">tarifa {fmt(tarifaBase, l.moneda)}</span>
+              <button className="font-bold text-steel-400 hover:text-white" onClick={() => onPrecio(null)}>
+                Usar tarifa
+              </button>
+            </>
+          ) : null}
+          <button className="font-bold text-flame-400 hover:underline" onClick={() => (setTexto(String(l.precio)), setEditando(true))}>
+            {l.especial ? 'Cambiar' : 'Precio especial para este cliente'}
+          </button>
+        </p>
+      )}
+      {l.precioEditado && <p className="text-[11px] text-steel-500">Queda guardado: sus próximas renovaciones con {ent.nombre} salen a este precio.</p>}
       {otro && <p className="text-[11px] text-warn">Hoy lo atiende {otro}: pasará a ser cliente de {ent.nombre}.</p>}
     </div>
   );

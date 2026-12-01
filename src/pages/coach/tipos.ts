@@ -10,6 +10,8 @@ export interface PersonalizadoCoach {
   diasRestantes: number;
   deudaTexto: string | null;
   ultimoPago: { fecha: string; duracion: string; precioTexto: string } | null;
+  /** En qué semana va de lo que tiene pagado */
+  semana?: { semana: number; de: number } | null;
 }
 
 export interface Alerta {
@@ -53,6 +55,9 @@ export interface ClienteCoach {
   diasRestantes: number;
   hasta: string | null;
   congelada: boolean;
+  /** Mensualidad: cuándo pagó la última y en qué semana va */
+  pagoEl?: string | null;
+  semana?: { semana: number; de: number } | null;
   ultimaEntrada: string | null;
   diasSinVenir: number | null;
   ultimaMedicion: string | null;

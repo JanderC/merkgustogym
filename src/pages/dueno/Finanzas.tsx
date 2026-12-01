@@ -21,6 +21,8 @@ interface Resumen {
   categorias: Array<{ tipo: 'ingreso' | 'egreso'; categoria: string; montoRef: number; n: number }>;
   serie: Array<{ fecha: string; cobrado: number; otrosIngresos: number; egresos: number; neto: number }>;
   porCobrar: { saldo: number; clientes: number };
+  /** Personalizados: dinero de los entrenadores (pasa por la caja, no es del gimnasio) */
+  entrenadores?: { vendido: number; cobrado: number; entregado: number; porEntregar: number };
   cierres: { cantidad: number; abiertos: number; faltantes: number; sobrantes: number; sinDeclarar: number };
 }
 interface DeudaFila {
@@ -131,7 +133,7 @@ export default function Finanzas() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <Stat accent label="Cobrado" value={money(r.totales.cobrado)} icon={<Wallet className="h-5 w-5" />} hint={`Vendido ${money(r.totales.vendido)} · ${r.totales.operaciones} venta(s)`} />
+            <Stat accent label="Cobrado del gimnasio" value={money(r.totales.cobrado)} icon={<Wallet className="h-5 w-5" />} hint={`Vendido ${money(r.totales.vendido)} · ${r.totales.operaciones} venta(s) · sin personalizados`} />
             <Stat
               label="Gastos"
               value={money(r.totales.egresos - (r.totales.comprasInventario ?? 0))}
@@ -141,6 +143,22 @@ export default function Finanzas() {
             <Stat label="Utilidad" value={<span className={r.totales.utilidad < 0 ? 'text-bad' : ''}>{money(r.totales.utilidad)}</span>} icon={<TrendingUp className="h-5 w-5" />} hint={`Costo de productos ${money(r.totales.costoVendido)}`} />
             <Stat label="Por cobrar" value={money(r.porCobrar.saldo)} icon={<HandCoins className="h-5 w-5" />} hint={`${r.porCobrar.clientes} cliente(s) · abonado en el periodo ${money(r.totales.abonosCobrados)}`} />
           </div>
+
+          {r.entrenadores && (r.entrenadores.cobrado > 0 || r.entrenadores.entregado > 0 || r.entrenadores.porEntregar > 0) && (
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-sky-400/20 bg-sky-400/[0.05] px-5 py-3.5 text-sm">
+              <p className="font-bold text-sky-200">Personalizados · dinero de los entrenadores</p>
+              <span className="text-steel-300">
+                Cobrado en caja <b className="tnum text-white">{money(r.entrenadores.cobrado)}</b>
+              </span>
+              <span className="text-steel-300">
+                Entregado <b className="tnum text-white">{money(r.entrenadores.entregado)}</b>
+              </span>
+              <span className="text-steel-300">
+                Por entregar (hoy) <b className="tnum text-flame-300">{money(r.entrenadores.porEntregar)}</b>
+              </span>
+              <span className="w-full text-xs text-steel-500">No suma a lo cobrado, los gastos ni la utilidad del gimnasio. El efectivo sí pasa por la caja: se les entrega en Entrenadores › Pagos.</span>
+            </div>
+          )}
 
           {/* Flujo real por moneda */}
           <div className="grid gap-4 md:grid-cols-3">

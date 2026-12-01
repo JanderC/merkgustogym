@@ -2,6 +2,7 @@
  * Mis personalizados (app del entrenador): quién pagó, quién no y lo que me toca
  * en mi próximo pago. El cobro lo hace la recepción; aquí se le recuerda al cliente.
  */
+import { PagoSemana } from './PagoSemana';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Award, ChevronRight, HandCoins, MessageCircle, Wallet } from 'lucide-react';
 import { useState } from 'react';
@@ -57,7 +58,7 @@ export function PersonalizadosCoach() {
           </p>
           <p className="tnum mt-2 font-wide text-4xl text-white">{p.texto}</p>
           <p className="mt-1 text-sm text-steel-400">
-            {p.cantidad} personalizado(s) cobrado(s) · tu parte es el {data.tarifa.comision}%
+            {p.cantidad} personalizado(s) cobrado(s) · todo es tuyo: el gimnasio te lo entrega
           </p>
           {p.retenidos > 0 && (
             <p className="mt-2 flex items-center gap-1.5 text-xs text-sky-300">
@@ -121,6 +122,7 @@ export function PersonalizadosCoach() {
                   {f.ultimoPago && ` · último pago ${fecha(f.ultimoPago.fecha)} (${f.ultimoPago.duracion})`}
                 </p>
               )}
+              {f.estado !== 'vencido' && <PagoSemana pagoEl={f.ultimoPago?.fecha} semana={f.semana} className="mt-0.5" />}
             </Link>
             {f.telefono && ['vencido', 'vence', 'debe'].includes(f.estado) ? (
               <a

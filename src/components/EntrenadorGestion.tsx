@@ -28,7 +28,7 @@ import { toast } from 'sonner';
 import { api } from '../lib/api';
 import { fechaHora, hace, hoyISO, hora, sumarDias } from '../lib/format';
 import type { BioEstado, EntrenadorHoy, Horario, TipoMarcacion } from '../lib/types';
-import { fmt, INFO, leerMonto, MONEDAS, type Moneda } from '../lib/monedas';
+import { INFO, leerMonto, MONEDAS, type Moneda } from '../lib/monedas';
 import { EntrenadorAvatar, EstadoEntrenador, fotoEntrenadorUrl } from './entrenadores';
 import { FotoCaptura } from './FotoCaptura';
 import { BioBadge, cx, Drawer, Field, Loading, Modal, Tabs, Toggle } from './ui';
@@ -174,7 +174,7 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
     pzPrecio: e?.personalizadoPrecio ? String(Number(e.personalizadoPrecio)) : '',
     pzSemanal: e?.personalizadoSemanal ? String(Number(e.personalizadoSemanal)) : '',
     pzMoneda: (e?.personalizadoMoneda ?? 'USD') as Moneda,
-    pzComision: e?.personalizadoComision !== undefined ? String(Number(e.personalizadoComision)) : '100',
+    pzComision: '100',
   });
   const [verPin, setVerPin] = useState(nuevo);
   const [horario, setHorario] = useState<Horario>(e?.horario ?? { '1': { entrada: '06:00', salida: '14:00' }, '2': { entrada: '06:00', salida: '14:00' }, '3': { entrada: '06:00', salida: '14:00' }, '4': { entrada: '06:00', salida: '14:00' }, '5': { entrada: '06:00', salida: '14:00' } });
@@ -357,30 +357,15 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
                 <Field label="Precio por semana" hint="Opcional. Vacío = solo cobra por mes.">
                   <input className="input tnum" inputMode="decimal" placeholder="Ej.: 12" value={f.pzSemanal} onChange={(ev) => setF({ ...f, pzSemanal: ev.target.value })} />
                 </Field>
-                <Field label="Le corresponde al entrenador" hint="Porcentaje de lo que paga el cliente que entra a su pago.">
-                  <div className="flex items-center gap-2">
-                    <input className="input tnum w-24" inputMode="decimal" value={f.pzComision} onChange={(ev) => setF({ ...f, pzComision: ev.target.value.replace(/[^\d.,]/g, '') })} />
-                    <span className="text-steel-400">%</span>
-                    {[100, 80, 70, 50].map((n) => (
-                      <button key={n} type="button" onClick={() => setF({ ...f, pzComision: String(n) })} className={cx('chip cursor-pointer', comision === n ? 'border-flame-500/50 bg-flame-500/10 text-flame-300' : 'border-white/10 text-steel-400')}>
-                        {n}%
-                      </button>
-                    ))}
-                  </div>
-                </Field>
                 {f.pagoTipo === 'ninguno' && (
                   <Field label="Se le paga en" hint="Moneda en que recibe lo de sus personalizados.">
                     <Tabs value={f.pagoMoneda} onChange={(v) => setF({ ...f, pagoMoneda: v })} items={MONEDAS.map((x) => ({ value: x, label: INFO[x].simbolo }))} />
                   </Field>
                 )}
-                {leerMonto(f.pzPrecio) > 0 && comision >= 0 && comision <= 100 && (
-                  <p className="rounded-xl bg-ink-950/50 p-3 text-sm text-steel-300 sm:col-span-2">
-                    Por cada mes que cobre la caja ({fmt(leerMonto(f.pzPrecio), f.pzMoneda)}), al entrenador le tocan{' '}
-                    <b className="text-flame-300">{fmt(Math.round(leerMonto(f.pzPrecio) * comision) / 100, f.pzMoneda)}</b>
-                    {comision < 100 && <> y al gimnasio {fmt(Math.round(leerMonto(f.pzPrecio) * (100 - comision)) / 100, f.pzMoneda)}</>}.
-                  </p>
-                )}
-                {!pzOk && <p className="text-xs text-warn sm:col-span-2">Escribe el precio por mes y un porcentaje entre 0 y 100.</p>}
+                <p className="rounded-xl bg-ink-950/50 p-3 text-sm text-steel-300 sm:col-span-2">
+                  Lo que pagan sus clientes de personalizado es <b className="text-flame-300">todo del entrenador</b>: no suma a las cuentas del gimnasio. Se cobra en caja y se le entrega en Entrenadores › Pagos. A un cliente se le puede dejar un precio especial desde la caja.
+                </p>
+                {!pzOk && <p className="text-xs text-warn sm:col-span-2">Escribe el precio por mes.</p>}
               </div>
             )}
           </div>

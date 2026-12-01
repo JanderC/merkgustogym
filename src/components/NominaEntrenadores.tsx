@@ -252,7 +252,7 @@ function PagarModal({ fila, desde, hasta, onClose }: { fila: FilaNomina; desde: 
                   <p key={d.id} className="flex justify-between gap-3">
                     <span>
                       {d.cliente} · {d.periodo}
-                      {d.ticket && ` · #${d.ticket}`} · pagó {d.cobradoTexto} × {d.comision}%
+                      {d.ticket && ` · #${d.ticket}`} · pagó {d.cobradoTexto}{d.comision < 100 && ` × ${d.comision}%`}
                     </span>
                     <span className="tnum">{d.leTocaTexto}</span>
                   </p>

@@ -2,6 +2,7 @@
  * Clientes del entrenador: su lista con alertas, buscar en el gimnasio para asignarse
  * clientes y la ficha de cada uno (progreso, rutina, clases, notas y su enlace).
  */
+import { PagoSemana } from './PagoSemana';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -115,6 +116,8 @@ export function ClientesCoach() {
                   {c.vigente ? `${c.diasRestantes} día(s) · ${c.plan}` : 'Sin plan vigente'}
                   {c.rutina && ` · ${c.rutina}`}
                 </p>
+                {c.vigente && <PagoSemana etiqueta="Plan" pagoEl={c.pagoEl} semana={c.semana} className="mt-0.5" />}
+                {c.personalizado && c.personalizado.estado !== 'vencido' && <PagoSemana etiqueta="Personalizado" pagoEl={c.personalizado.ultimoPago?.fecha} semana={c.personalizado.semana} />}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {c.personalizado && <EstadoPz estado={c.personalizado.estado} texto={`Personalizado: ${c.personalizado.texto}`} />}
                   {c.entrenosSemana > 0 && (
@@ -320,8 +323,11 @@ export function ClienteDetalle() {
             {f.personalizado.hasta && ` · pagado hasta ${fecha(f.personalizado.hasta)}`}
             {f.personalizado.ultimoPago && ` · último pago ${fecha(f.personalizado.ultimoPago.fecha)} (${f.personalizado.ultimoPago.duracion})`}
           </span>
+          <PagoSemana pagoEl={f.personalizado.ultimoPago?.fecha} semana={f.personalizado.semana} className="w-full" />
         </Link>
       )}
+
+      {f.vigente && <PagoSemana etiqueta={`Plan ${f.plan ?? ''}`.trim()} pagoEl={f.pagoEl} semana={f.semana} className="mt-3 text-xs" />}
 
       {/* Cifras */}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -31,6 +31,7 @@ interface Fila {
   diasRestantes: number;
   ultimoPago: { fecha: string; ticket: number | null; precioTexto: string; duracion: string; sinCobro?: boolean } | null;
   ultimo: { id: number; fechaInicio: string; fechaFin: string } | null;
+  semana?: { semana: number; de: number } | null;
   deudaTexto: string | null;
   pagos: number;
 }
@@ -146,7 +147,7 @@ export default function Personalizados() {
           </button>
         }
       >
-        Quién pagó su personalizado y quién no, con cada entrenador. Se cobra en <b className="text-steel-200">Cobrar › Personalizado</b>.
+        Quién pagó su personalizado y quién no, con cada entrenador. Se cobra en <b className="text-steel-200">Cobrar › Personalizado</b>. Es dinero de los entrenadores: no suma a las cuentas del gimnasio.
       </PageHeader>
 
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-5">
@@ -198,7 +199,7 @@ export default function Personalizados() {
                       <p className="tnum font-bold text-steel-100">{e.cobradoMesTexto}</p>
                     </div>
                     <div>
-                      <p className="text-steel-500">Por pagarle ({e.comision}%)</p>
+                      <p className="text-steel-500">Por entregarle</p>
                       <p className="tnum font-bold text-flame-300">{e.porPagarTexto}</p>
                       {e.retenidoTexto && <p className="text-[10px] text-sky-300">+ {e.retenidoTexto} cuando le paguen</p>}
                     </div>
@@ -287,6 +288,11 @@ export default function Personalizados() {
                                 {f.ultimoPago.ticket && ` · ticket #${f.ultimoPago.ticket}`}
                                 {f.pagos > 1 && ` · ${f.pagos} pagos`}
                               </p>
+                              {f.semana && (
+                                <span className={cx('mt-1 inline-block rounded-full px-1.5 py-px text-[11px] font-bold', f.semana.semana >= f.semana.de ? 'bg-warn/15 text-warn' : 'bg-flame-500/10 text-flame-300')}>
+                                  Va en la semana {f.semana.semana} de {f.semana.de}
+                                </span>
+                              )}
                             </>
                           ) : (
                             'Nunca'

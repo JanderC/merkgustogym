@@ -82,6 +82,8 @@ export interface SocioDetalle {
   deudas: Deuda[];
   /** Entrenamiento personalizado del cliente (con cada entrenador) */
   personalizados?: PersonalizadoSocio[];
+  /** Precio especial de personalizado acordado con este cliente */
+  preciosPersonalizado?: Array<{ entrenadorId: string; periodo: 'meses' | 'semanas'; precio: number }>;
   entrenadorId?: string | null;
 }
 
@@ -99,6 +101,9 @@ export interface PersonalizadoSocio {
   /** Último periodo registrado (el que la administración puede corregir) */
   ultimo: { id: number; fechaInicio: string; fechaFin: string } | null;
   sinCobro: boolean;
+  /** En qué semana va de lo pagado */
+  semana?: { semana: number; de: number } | null;
+  pagoEl?: string | null;
 }
 
 /** Entrenador que se puede cobrar como personalizado en caja. */
