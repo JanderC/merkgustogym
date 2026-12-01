@@ -7,7 +7,7 @@
  *  • Vuelto en la moneda que se entregue. Pago parcial → queda debiendo.
  * El backend recalcula todo con su propia tasa: aquí solo se ayuda a la cajera.
  */
-import { ArrowLeftRight, Banknote, Check, HandCoins, Plus, Wand2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Banknote, Check, HandCoins, Plus, Wand2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { convertir, fmt, INFO, leerMonto, textoTablero, MONEDAS, redondear, redondearArriba, totales, type Moneda, type Tasas } from '../lib/monedas';
 import type { MetodoPago } from '../lib/types';
@@ -88,9 +88,17 @@ export function PanelPago({
     if (!metodosVuelto.some((m) => m.codigo === vueltoMetodo)) setVueltoMetodo(metodosVuelto[0]?.codigo ?? 'efectivo');
   }, [vueltoMoneda, metodosVuelto, vueltoMetodo]);
 
+  // Candado (igual que el servidor): vuelto de más de 100 $ y más de 10 veces lo cobrado = monto mal escrito
+  const vueltoUsd = hayVuelto ? sobra * exactos.USD : 0;
+  const absurdo = vueltoUsd > Math.max(100, exactos.USD * 10);
+  // Pagó más del doble: se pide confirmar el vuelto antes de cobrar
+  const grande = hayVuelto && !absurdo && sobra > 1;
+  const [confirmado, setConfirmado] = useState(false);
+  useEffect(() => setConfirmado(false), [clave, recibido, filas]);
+
   const faltaRef = filasEf.some((f) => leerMonto(f.monto) > 0 && metodos.find((m) => m.codigo === f.metodo)?.pideReferencia && !f.referencia.trim());
   const cuadra = falta <= TOLERANCIA;
-  const listo = (cuadra || parcial) && !faltaRef && (filasEf.some((f) => leerMonto(f.monto) > 0) || parcial);
+  const listo = (cuadra || parcial) && !faltaRef && (filasEf.some((f) => leerMonto(f.monto) > 0) || parcial) && !absurdo && (!grande || confirmado);
 
   const setFila = (id: number, c: Partial<Fila>) =>
     setFilas((fs) => fs.map((f) => (f.id !== id ? f : { ...f, ...c, ...(c.moneda ? { metodo: primerMetodo(c.moneda, f.metodo) } : {}) })));
@@ -242,8 +250,17 @@ export function PanelPago({
           </p>
           <p className="tnum text-steel-200">{MONEDAS.map((m) => fmt(redondearArriba(falta * exactos[m], m), m)).join('  ·  ')}</p>
         </div>
+      ) : absurdo ? (
+        <div className="space-y-1 rounded-xl border border-bad/40 bg-bad/[0.08] p-4">
+          <p className="flex items-center gap-1.5 font-bold text-bad">
+            <AlertTriangle className="h-4 w-4" /> Revisa el monto recibido
+          </p>
+          <p className="text-sm text-steel-200">
+            Así el vuelto sería <b className="tnum">{fmt(vueltoMonto, vueltoMoneda)}</b>, para cobrar {fmt(cobrar[simple.moneda], simple.moneda)}. ¿Escribiste un punto de más? En bolívares los decimales van con <b>coma</b> (ej. 25.806,46).
+          </p>
+        </div>
       ) : hayVuelto ? (
-        <div className="space-y-2 rounded-xl border border-sky-400/30 bg-sky-400/[0.07] p-4">
+        <div className={cx('space-y-2 rounded-xl border p-4', grande ? 'border-warn/40 bg-warn/[0.07]' : 'border-sky-400/30 bg-sky-400/[0.07]')}>
           <div className="flex items-center justify-between">
             <p className="font-bold text-sky-300">Vuelto a entregar</p>
             <p className="tnum font-wide text-2xl text-white">{fmt(vueltoMonto, vueltoMoneda)}</p>
@@ -258,6 +275,12 @@ export function PanelPago({
             </div>
             <MetodoChips metodos={metodosVuelto} valor={vueltoMetodo} onChange={setVueltoMetodo} small />
           </div>
+          {grande && (
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-ink-950/50 px-3 py-2 text-sm text-warn">
+              <input type="checkbox" className="h-4 w-4 accent-[#F5A524]" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />
+              Pagó más del doble: confirmo que recibí ese monto y entrego {fmt(vueltoMonto, vueltoMoneda)} de vuelto
+            </label>
+          )}
         </div>
       ) : (
         listo && (
