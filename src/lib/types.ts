@@ -115,6 +115,8 @@ export interface EntrenadorPersonalizado {
   moneda: Moneda;
   mensual: number;
   semanal: number | null;
+  /** Todos sus precios (el principal y los extra, ej. estudiante) */
+  tarifas?: Array<{ periodo: 'meses' | 'semanas'; precio: number; nombre: string | null; principal: boolean }>;
 }
 
 export type TipoDuracion = 'dias' | 'semanas' | 'meses' | 'anios';

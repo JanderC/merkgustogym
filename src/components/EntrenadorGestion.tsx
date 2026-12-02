@@ -22,6 +22,7 @@ import {
   ScanFace,
   Smartphone,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -54,6 +55,7 @@ export interface Entrenador {
   personalizadoSemanal?: number | string | null;
   personalizadoMoneda?: Moneda;
   personalizadoComision?: number | string;
+  personalizadoTarifas?: Array<{ periodo: 'meses' | 'semanas'; precio: number; nombre?: string | null }>;
   /** App de entrenadores */
   usuario?: string | null;
   tieneAcceso?: boolean;
@@ -176,6 +178,10 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
     pzMoneda: (e?.personalizadoMoneda ?? 'USD') as Moneda,
     pzComision: '100',
   });
+  // Otros precios de personalizado (ej. Mensual estudiante 80.000, Semanal 20.000)
+  const [otros, setOtros] = useState<Array<{ periodo: 'meses' | 'semanas'; precio: string; nombre: string }>>(
+    (e?.personalizadoTarifas ?? []).map((t) => ({ periodo: t.periodo, precio: String(Number(t.precio)), nombre: t.nombre ?? '' })),
+  );
   const [verPin, setVerPin] = useState(nuevo);
   const [horario, setHorario] = useState<Horario>(e?.horario ?? { '1': { entrada: '06:00', salida: '14:00' }, '2': { entrada: '06:00', salida: '14:00' }, '3': { entrada: '06:00', salida: '14:00' }, '4': { entrada: '06:00', salida: '14:00' }, '5': { entrada: '06:00', salida: '14:00' } });
   const [foto, setFoto] = useState<string | null | undefined>(undefined);
@@ -201,6 +207,7 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
         personalizadoSemanal: f.pzActivo && leerMonto(f.pzSemanal) > 0 ? leerMonto(f.pzSemanal) : null,
         personalizadoMoneda: f.pzMoneda,
         personalizadoComision: Number.isFinite(comision) ? comision : 100,
+        personalizadoTarifas: f.pzActivo ? otros.filter((o) => leerMonto(o.precio) > 0).map((o) => ({ periodo: o.periodo, precio: leerMonto(o.precio), nombre: o.nombre.trim() || null })) : [],
         ...(foto !== undefined && { foto }),
       };
       return e ? api<{ ok: true }>(`/entrenadores/${e.id}`, { method: 'PUT', body }).then(() => ({ id: e.id, codigo: e.codigo })) : api<{ id: string; codigo: number }>('/entrenadores', { body });
@@ -362,8 +369,36 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
                     <Tabs value={f.pagoMoneda} onChange={(v) => setF({ ...f, pagoMoneda: v })} items={MONEDAS.map((x) => ({ value: x, label: INFO[x].simbolo }))} />
                   </Field>
                 )}
+                <div className="rounded-xl border border-white/[0.07] p-3 sm:col-span-2">
+                  <p className="label">Otros precios</p>
+                  <p className="mb-2 text-xs text-steel-500">Para clientes que pagan distinto (ej. estudiante, pareja, precio viejo). En caja salen como botones al elegir al entrenador. La recepción solo puede cobrar estos precios.</p>
+                  <div className="space-y-2">
+                    {otros.map((o, i) => (
+                      <div key={i} className="flex flex-wrap items-center gap-2">
+                        <Tabs
+                          value={o.periodo}
+                          onChange={(v) => setOtros((xs) => xs.map((x, j) => (j === i ? { ...x, periodo: v } : x)))}
+                          items={[
+                            { value: 'meses', label: 'Por mes' },
+                            { value: 'semanas', label: 'Por semana' },
+                          ]}
+                        />
+                        <input className="input tnum w-32" inputMode="decimal" placeholder="Precio" value={o.precio} onChange={(ev) => setOtros((xs) => xs.map((x, j) => (j === i ? { ...x, precio: ev.target.value } : x)))} />
+                        <input className="input w-40" placeholder="Nombre (opcional)" maxLength={30} value={o.nombre} onChange={(ev) => setOtros((xs) => xs.map((x, j) => (j === i ? { ...x, nombre: ev.target.value } : x)))} />
+                        <button type="button" className="rounded-lg p-2 text-steel-500 hover:text-bad" onClick={() => setOtros((xs) => xs.filter((_, j) => j !== i))} title="Quitar">
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  {otros.length < 10 && (
+                    <button type="button" className="mt-2 text-sm font-bold text-flame-400 hover:underline" onClick={() => setOtros((xs) => [...xs, { periodo: 'semanas', precio: '', nombre: '' }])}>
+                      + Agregar otro precio
+                    </button>
+                  )}
+                </div>
                 <p className="rounded-xl bg-ink-950/50 p-3 text-sm text-steel-300 sm:col-span-2">
-                  Lo que pagan sus clientes de personalizado es <b className="text-flame-300">todo del entrenador</b>: no suma a las cuentas del gimnasio. Se cobra en caja y se le entrega en Entrenadores › Pagos. A un cliente se le puede dejar un precio especial desde la caja.
+                  Lo que pagan sus clientes de personalizado es <b className="text-flame-300">todo del entrenador</b>: no suma a las cuentas del gimnasio. Se cobra en caja y se le entrega en Entrenadores › Pagos.
                 </p>
                 {!pzOk && <p className="text-xs text-warn sm:col-span-2">Escribe el precio por mes.</p>}
               </div>

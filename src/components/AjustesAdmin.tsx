@@ -57,11 +57,28 @@ function Fechas({ inicio, fin, setInicio, setFin }: { inicio: string; fin: strin
 
 // ═════════════ Editar membresía ═════════════
 
-export function EditarMembresiaModal({ socioId, m, onClose, onDone }: { socioId: string; m: MembresiaCliente; onClose: () => void; onDone: () => void }) {
+export function EditarMembresiaModal({ socioId, m, otras = [], onClose, onDone }: { socioId: string; m: MembresiaCliente; otras?: MembresiaCliente[]; onClose: () => void; onDone: () => void }) {
   const [modo, setModo] = useState<'correr' | 'fechas'>('correr');
+  // Renovaciones ya pagadas que vienen después: alargan la vigencia aunque se edite esta
+  const despues = otras.filter((x) => x.id !== m.id && x.estado === 'activa' && x.fechaInicio > m.fechaFin).sort((a, b) => a.fechaInicio.localeCompare(b.fechaInicio));
   return (
     <Modal title={`Editar membresía · ${m.plan}`} size="sm" onClose={onClose}>
       <AvisoSinCaja />
+      {despues.length > 0 && (
+        <div className="mb-4 rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-steel-200">
+          <p className="font-bold text-warn">Tiene {despues.length} renovación(es) ya pagada(s) después de esta</p>
+          <ul className="mt-1 space-y-0.5 text-xs text-steel-300">
+            {despues.map((x) => (
+              <li key={x.id}>
+                {x.plan}: {fecha(x.fechaInicio)} → {fecha(x.fechaFin)}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-steel-400">
+            Por eso le salen más días aunque edites esta. Si esas renovaciones fueron un cobro repetido, <b>anula esos tickets</b> en Panel › Ventas (así también sale el dinero de la caja).
+          </p>
+        </div>
+      )}
       <div className="mb-4">
         <Tabs
           value={modo}

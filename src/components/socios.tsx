@@ -462,7 +462,7 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
         {s.asistencias[0] && <p className="mt-3 text-xs text-steel-500">Última visita {hace(s.asistencias.find((a) => a.resultado === 'permitido')?.fechaHora)}</p>}
       </Drawer>
       {editar && <SocioForm socio={s} onClose={() => setEditar(false)} />}
-      {editMem && <EditarMembresiaModal socioId={s.id} m={editMem} onClose={() => setEditMem(null)} onDone={refrescar} />}
+      {editMem && <EditarMembresiaModal socioId={s.id} m={editMem} otras={s.membresias} onClose={() => setEditMem(null)} onDone={refrescar} />}
       {editPz && <EditarPersonalizadoModal p={editPz} onClose={() => setEditPz(null)} onDone={refrescar} />}
       {asignarPz && <AsignarPersonalizadoModal socioInicial={{ id: s.id, nombre, tieneFoto: !!s.foto, codigo: s.codigo }} onClose={() => setAsignarPz(false)} />}
       {cortesia && <CortesiaModal socioId={s.id} nombre={s.nombre} onClose={() => setCortesia(false)} onDone={refrescar} />}

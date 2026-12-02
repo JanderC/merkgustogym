@@ -175,6 +175,7 @@ function EditarActual({ f, onClose }: { f: FilaMembresia; onClose: () => void })
     <EditarMembresiaModal
       socioId={f.socioId}
       m={m}
+      otras={data?.membresias ?? []}
       onClose={onClose}
       onDone={() => ['membresias', 'socio', 'socios'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }))}
     />

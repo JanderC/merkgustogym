@@ -68,7 +68,7 @@ interface Clase {
   hora: string;
   inscritos: number;
   asistieron: number;
-  /** Precio para quien no tiene mensualidad (bailoterapia…) */
+  /** Precio de la clase: se vende aparte, como un producto (bailoterapia…) */
   precio: string | number | null;
   moneda: Moneda;
   pagaron: number;
@@ -343,14 +343,14 @@ function ClaseEditor({ clase, fechaInicial, onClose, onGuardada }: { clase?: Cla
             </select>
           </Field>
           <div className="rounded-2xl border border-flame-500/20 bg-flame-500/[0.04] p-3 sm:col-span-2">
-            <span className="label">Precio de la clase (para quien no tiene mensualidad)</span>
+            <span className="label">Precio de la clase (se cobra aparte)</span>
             <div className="flex flex-wrap items-center gap-2">
               <input className="input tnum w-40 text-lg" inputMode="decimal" value={f.precio} onChange={(e) => set('precio', e.target.value)} placeholder="Sin precio" />
               <Tabs value={f.moneda} onChange={(m) => set('moneda', m)} items={MONEDAS.map((m) => ({ value: m, label: INFO[m].simbolo }))} />
             </div>
             <p className="mt-1.5 text-xs text-steel-500">
               {f.precio.trim() && leerMonto(f.precio) > 0
-                ? `Quien llegue sin mensualidad (ej. a bailoterapia) la paga en caja: ${fmt(leerMonto(f.precio), f.moneda)} y queda inscrito. Los que tienen ${f.planId ? 'el plan' : 'mensualidad'} entran incluidos.`
+                ? `Se vende aparte, como un producto: todos la pagan en caja (${fmt(leerMonto(f.precio), f.moneda)}), tengan o no mensualidad, y quedan inscritos.`
                 : 'Vacío = sin precio: quien no tenga mensualidad entra como cortesía o pagando un pase.'}
             </p>
           </div>
@@ -415,7 +415,9 @@ function ClaseEditor({ clase, fechaInicial, onClose, onGuardada }: { clase?: Cla
 }
 
 // ── Inscritos ────────────────────────────────────────────────────────
-function CoberturaChip({ i, planClase }: { i: Inscrito; planClase: string | null }) {
+function CoberturaChip({ i, planClase, conPrecio }: { i: Inscrito; planClase: string | null; conPrecio?: boolean }) {
+  // Clase con precio: lo único que importa es si la pagó (la mensualidad no la cubre)
+  if (conPrecio && !i.asistioEn) return i.ventaId ? null : <span className="chip border-warn/40 bg-warn/10 text-warn">Falta pagar la clase</span>;
   if (i.asistioEn) {
     const t = { plan: 'Con su plan', mensualidad: 'Con su mensualidad', pase: 'Pagó su pase', cortesia: 'Cortesía' }[i.cobertura ?? 'plan'];
     return <span className="chip border-ok/30 bg-ok/10 text-ok">✓ Entró {hora(i.asistioEn)} · {t}</span>;
@@ -490,7 +492,7 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
   const cancelada = c.estado === 'cancelada';
   const lleno = !!c.cupo && c.inscritos.length >= c.cupo;
   const conPrecio = Number(c.precio ?? 0) > 0;
-  const pendientesCubiertos = c.inscritos.filter((i) => !i.asistioEn && i.acceso !== 'sin_mensualidad');
+  const pendientesCubiertos = c.inscritos.filter((i) => !i.asistioEn && (Number(c.precio ?? 0) > 0 ? !!i.ventaId : i.acceso !== 'sin_mensualidad'));
   const asistieron = c.inscritos.filter((i) => i.asistioEn).length;
 
   return (
@@ -674,7 +676,7 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
                   for (const i of pendientesCubiertos) await pasar.mutateAsync({ sid: i.socioId }).catch(() => undefined);
                 }}
               >
-                <DoorOpen className="h-4 w-4" /> Dar entrada a los {pendientesCubiertos.length} con plan
+                <DoorOpen className="h-4 w-4" /> Dar entrada a los {pendientesCubiertos.length} {conPrecio ? 'que pagaron' : 'con plan'}
               </button>
             )}
           </div>
@@ -692,7 +694,7 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
                       {i.cedula ? `C.I. ${i.cedula}` : `#${i.codigo}`} {i.telefono && `· ${i.telefono}`}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1.5">
-                      <CoberturaChip i={i} planClase={c.plan} />
+                      <CoberturaChip i={i} planClase={c.plan} conPrecio={conPrecio} />
                       {i.ventaId && (
                         <span className="chip border-ok/30 bg-ok/[0.08] text-ok">
                           <Wallet className="h-3 w-3" /> Pagó la clase{i.ticket ? ` · ticket #${i.ticket}` : ''}
@@ -701,7 +703,7 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {!i.asistioEn && !cancelada && conPrecio && i.acceso === 'sin_mensualidad' && !i.ventaId && (
+                    {!i.asistioEn && !cancelada && conPrecio && !i.ventaId && (
                       <button className="btn-primary btn-sm" title="Ir a caja: queda inscrito con su pago" onClick={() => nav(`/mostrador?cliente=${i.socioId}&clase=${c.id}`)}>
                         <Wallet className="h-4 w-4" /> Cobrar clase {fmt(Number(c.precio), c.moneda)}
                       </button>
@@ -713,7 +715,7 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
                     ) : (
                       c.esHoy &&
                       !cancelada &&
-                      (i.acceso !== 'sin_mensualidad' || i.ventaId ? (
+                      ((conPrecio ? !!i.ventaId : i.acceso !== 'sin_mensualidad') ? (
                         <button className="btn-ok btn-sm" disabled={pasar.isPending} onClick={() => pasar.mutate({ sid: i.socioId })}>
                           <DoorOpen className="h-4 w-4" /> Dejar pasar
                         </button>
@@ -794,7 +796,7 @@ function TarjetaClase({ c, onClick }: { c: Clase; onClick: () => void }) {
         {c.nivel && c.nivel !== 'todos' && ` · ${nivelTexto(c.nivel)}`}
       </p>
       {c.plan && <p className="truncate text-[11px] text-steel-500">Plan {c.plan}</p>}
-      {Number(c.precio ?? 0) > 0 && <p className="tnum mt-0.5 text-[11px] font-bold text-flame-300">{fmt(Number(c.precio), c.moneda)} sin mensualidad</p>}
+      {Number(c.precio ?? 0) > 0 && <p className="tnum mt-0.5 text-[11px] font-bold text-flame-300">{fmt(Number(c.precio), c.moneda)} · se paga aparte</p>}
       <div className="mt-2">
         <BarrasCaracteristicas car={c.caracteristicas} compacto />
       </div>
