@@ -36,6 +36,16 @@ interface FilaNomina {
     retenidos: number;
     detalle: Array<{ id: number; cliente: string; ticket: number | null; fecha: string; periodo: string; cobradoTexto: string; comision: number; leTocaTexto: string; enPago: number; retenido: boolean }>;
   };
+  /** Su parte de las clases cobradas (la otra parte es del gimnasio) */
+  clasesCobradas?: {
+    monto: number;
+    montoTexto: string;
+    cantidad: number;
+    retenido: number;
+    retenidoTexto: string;
+    retenidos: number;
+    detalle: Array<{ id: number; cliente: string; clase: string; ticket: number | null; fecha: string; pct: number; leTocaTexto: string; enPago: number; retenido: boolean }>;
+  };
   total: number;
   totalTexto: string;
   pagos: Array<{ id: number; desde: string; hasta: string; totalTexto: string; creadoEn: string }>;
@@ -164,15 +174,20 @@ export function NominaEntrenadores() {
                       <span className="text-steel-600">—</span>
                     )}
                     {n.personalizados.retenidos > 0 && <span className="block text-[11px] text-sky-300" title="El cliente todavía debe: entra cuando termine de pagar">+{n.personalizados.retenidoTexto} retenido</span>}
+                    {(n.clasesCobradas?.cantidad ?? 0) > 0 && (
+                      <span className="block text-[11px] font-bold text-sky-200" title="Su parte de las clases cobradas">
+                        + {n.clasesCobradas!.montoTexto} de {n.clasesCobradas!.cantidad} clase(s)
+                      </span>
+                    )}
                   </td>
-                  <td className="tnum text-right font-display font-extrabold text-white">{n.pagoTipo === 'ninguno' && n.personalizados.cantidad === 0 ? '—' : n.totalTexto}</td>
+                  <td className="tnum text-right font-display font-extrabold text-white">{n.pagoTipo === 'ninguno' && n.personalizados.cantidad === 0 && !n.clasesCobradas?.cantidad ? '—' : n.totalTexto}</td>
                   <td className="text-right">
                     {n.pagos.length ? (
                       <span className="chip border-ok/30 bg-ok/10 text-ok" title={n.personalizados.cantidad ? 'Los personalizados cobrados después de ese pago entran en el próximo periodo' : undefined}>
                         <CheckCircle2 className="h-3.5 w-3.5" /> Pagado {n.pagos[0]!.totalTexto} · {fechaCorta(n.pagos[0]!.desde)} → {fechaCorta(n.pagos[0]!.hasta)}
                       </span>
                     ) : (
-                      (n.pagoTipo !== 'ninguno' || n.personalizados.cantidad > 0) && (
+                      (n.pagoTipo !== 'ninguno' || n.personalizados.cantidad > 0 || (n.clasesCobradas?.cantidad ?? 0) > 0) && (
                         <button className="btn-primary btn-sm" onClick={() => setPagar(n)}>
                           <Banknote className="h-4 w-4" /> Pagar
                         </button>
@@ -253,6 +268,27 @@ function PagarModal({ fila, desde, hasta, onClose }: { fila: FilaNomina; desde: 
                     <span>
                       {d.cliente} · {d.periodo}
                       {d.ticket && ` · #${d.ticket}`} · pagó {d.cobradoTexto}{d.comision < 100 && ` × ${d.comision}%`}
+                    </span>
+                    <span className="tnum">{d.leTocaTexto}</span>
+                  </p>
+                ))}
+            </div>
+          </div>
+        )}
+        {(fila.clasesCobradas?.cantidad ?? 0) > 0 && (
+          <div>
+            <p className="flex justify-between text-sky-200">
+              <span>{fila.clasesCobradas!.cantidad} clase(s) cobrada(s) · su parte</span>
+              <span className="tnum font-bold">{fila.clasesCobradas!.montoTexto}</span>
+            </p>
+            <div className="mt-1.5 space-y-0.5 border-l border-sky-400/20 pl-3 text-xs text-steel-400">
+              {fila.clasesCobradas!.detalle
+                .filter((d) => !d.retenido)
+                .map((d) => (
+                  <p key={d.id} className="flex justify-between gap-3">
+                    <span>
+                      {d.clase} · {d.cliente}
+                      {d.ticket && ` · #${d.ticket}`} · {d.pct}%
                     </span>
                     <span className="tnum">{d.leTocaTexto}</span>
                   </p>

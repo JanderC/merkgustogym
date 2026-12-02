@@ -146,7 +146,7 @@ export default function Finanzas() {
 
           {r.entrenadores && (r.entrenadores.cobrado > 0 || r.entrenadores.entregado > 0 || r.entrenadores.porEntregar > 0) && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-sky-400/20 bg-sky-400/[0.05] px-5 py-3.5 text-sm">
-              <p className="font-bold text-sky-200">Personalizados · dinero de los entrenadores</p>
+              <p className="font-bold text-sky-200">Dinero de los entrenadores · personalizados y su parte de las clases</p>
               <span className="text-steel-300">
                 Cobrado en caja <b className="tnum text-white">{money(r.entrenadores.cobrado)}</b>
               </span>

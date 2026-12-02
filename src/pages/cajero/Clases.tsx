@@ -72,6 +72,8 @@ interface Clase {
   precio: string | number | null;
   moneda: Moneda;
   pagaron: number;
+  /** % del precio que es del profesor */
+  pctEntrenador?: string | number;
 }
 interface Inscrito {
   socioId: string;
@@ -102,7 +104,13 @@ interface Sugerido {
   tieneFoto: boolean;
   hasta: string;
 }
-type ClaseDetalle = Omit<Clase, 'inscritos'> & { esHoy: boolean; inscritos: Inscrito[]; sugeridos: Sugerido[] };
+type ClaseDetalle = Omit<Clase, 'inscritos'> & {
+  esHoy: boolean;
+  inscritos: Inscrito[];
+  sugeridos: Sugerido[];
+  /** Lo vendido de la clase: con nombre y sin cliente (como un producto) */
+  ventasClase?: { vendidas: number; conNombre: number; sinNombre: number; ticketsSinNombre: Array<{ numero: number; personas: number }>; personas: number };
+};
 interface Opciones {
   entrenadores: Array<{ id: string; nombre: string; apellido: string; especialidad: string | null }>;
   planes: Array<{ id: number; nombre: string; color: string; activo: boolean; duracion: string }>;
@@ -212,6 +220,7 @@ function ClaseEditor({ clase, fechaInicial, onClose, onGuardada }: { clase?: Cla
     repetirSemanas: 0,
     precio: Number(clase?.precio ?? 0) > 0 ? String(Number(clase!.precio)).replace('.', ',') : '',
     moneda: (clase?.moneda ?? 'COP') as Moneda,
+    pctEntrenador: clase?.pctEntrenador !== undefined ? Number(clase.pctEntrenador) : 50,
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   const m = useMutation({
@@ -353,6 +362,21 @@ function ClaseEditor({ clase, fechaInicial, onClose, onGuardada }: { clase?: Cla
                 ? `Se vende aparte, como un producto: todos la pagan en caja (${fmt(leerMonto(f.precio), f.moneda)}), tengan o no mensualidad, y quedan inscritos.`
                 : 'Vacío = sin precio: quien no tenga mensualidad entra como cortesía o pagando un pase.'}
             </p>
+            {f.precio.trim() && leerMonto(f.precio) > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+                <span className="text-sm text-steel-300">Para el profesor:</span>
+                {[50, 40, 60, 70, 100].map((n) => (
+                  <button key={n} type="button" onClick={() => set('pctEntrenador', n)} className={cx('chip cursor-pointer', f.pctEntrenador === n ? 'border-flame-500/60 bg-flame-500/10 text-flame-300' : 'border-white/10 text-steel-400')}>
+                    {n}%
+                  </button>
+                ))}
+                <p className="w-full text-xs text-steel-500">
+                  {f.entrenadorId
+                    ? `Por cada clase cobrada: ${fmt((leerMonto(f.precio) * f.pctEntrenador) / 100, f.moneda)} para el profesor (se le entrega en Entrenadores › Pagos) y ${fmt((leerMonto(f.precio) * (100 - f.pctEntrenador)) / 100, f.moneda)} para el gimnasio. A las finanzas del gimnasio solo entra su parte.`
+                    : 'Sin profesor asignado: todo lo cobrado es del gimnasio. Elige quién la da para que reciba su parte.'}
+                </p>
+              </div>
+            )}
           </div>
           <Field label="Cupo" hint="0 = sin límite">
             <NumInput value={f.cupo} min={0} max={500} onChange={(n) => set('cupo', n)} />
@@ -476,7 +500,7 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
   const repetir = useMutation({
     mutationFn: () =>
       api<Clase>('/clases', {
-        body: { nombre: c!.nombre, descripcion: c!.descripcion, planId: c!.planId, entrenadorId: c!.entrenadorId, fecha: sumarDias(c!.dia, 7), hora: c!.hora, duracionMin: c!.duracionMin, cupo: c!.cupo, nivel: c!.nivel, caracteristicas: c!.caracteristicas, color: c!.color, precio: Number(c!.precio ?? 0) > 0 ? Number(c!.precio) : null, moneda: c!.moneda },
+        body: { nombre: c!.nombre, descripcion: c!.descripcion, planId: c!.planId, entrenadorId: c!.entrenadorId, fecha: sumarDias(c!.dia, 7), hora: c!.hora, duracionMin: c!.duracionMin, cupo: c!.cupo, nivel: c!.nivel, caracteristicas: c!.caracteristicas, color: c!.color, precio: Number(c!.precio ?? 0) > 0 ? Number(c!.precio) : null, moneda: c!.moneda, pctEntrenador: Number(c!.pctEntrenador ?? 50) },
       }),
     onSuccess: (n) => (toast.success(`Repetida el ${diaLargo(n.dia)}`), refrescar()),
     onError: err,
@@ -490,7 +514,8 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
     );
 
   const cancelada = c.estado === 'cancelada';
-  const lleno = !!c.cupo && c.inscritos.length >= c.cupo;
+  const ocupados = c.inscritos.length + (c.ventasClase?.sinNombre ?? 0);
+  const lleno = !!c.cupo && ocupados >= c.cupo;
   const conPrecio = Number(c.precio ?? 0) > 0;
   const pendientesCubiertos = c.inscritos.filter((i) => !i.asistioEn && (Number(c.precio ?? 0) > 0 ? !!i.ventaId : i.acceso !== 'sin_mensualidad'));
   const asistieron = c.inscritos.filter((i) => i.asistioEn).length;
@@ -551,12 +576,12 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
           <div className="rounded-2xl border border-white/[0.06] p-4">
             <p className="label">Cupo</p>
             <p className="tnum font-bold text-white">
-              {c.inscritos.length}
-              {c.cupo ? ` / ${c.cupo}` : ''} <span className="text-xs font-normal text-steel-500">inscritos · {asistieron} entraron</span>
+              {ocupados}
+              {c.cupo ? ` / ${c.cupo}` : ''} <span className="text-xs font-normal text-steel-500">personas · {asistieron} entraron</span>
             </p>
             {!!c.cupo && (
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/[0.06]">
-                <div className={cx('h-full rounded-full', lleno ? 'bg-bad' : 'bg-flame-500')} style={{ width: `${Math.min(100, (c.inscritos.length / c.cupo) * 100)}%` }} />
+                <div className={cx('h-full rounded-full', lleno ? 'bg-bad' : 'bg-flame-500')} style={{ width: `${Math.min(100, (ocupados / c.cupo) * 100)}%` }} />
               </div>
             )}
           </div>
@@ -658,6 +683,29 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
                   </div>
                 )}
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Lo vendido y cuántos van */}
+        {c.ventasClase && (conPrecio || c.ventasClase.sinNombre > 0) && (
+          <div className="mt-6 grid grid-cols-3 gap-2 rounded-2xl border border-flame-500/20 bg-flame-500/[0.04] p-3 text-center">
+            <div>
+              <p className="tnum font-display text-2xl font-extrabold text-white">{c.ventasClase.vendidas}</p>
+              <p className="text-[11px] text-steel-400">vendidas</p>
+            </div>
+            <div>
+              <p className="tnum font-display text-2xl font-extrabold text-white">{c.ventasClase.personas}</p>
+              <p className="text-[11px] text-steel-400">personas van{c.cupo ? ` de ${c.cupo}` : ''}</p>
+            </div>
+            <div>
+              <p className="tnum font-display text-2xl font-extrabold text-sky-200">{c.ventasClase.sinNombre}</p>
+              <p className="text-[11px] text-steel-400">sin nombre (vendidas en caja)</p>
+            </div>
+            {c.ventasClase.ticketsSinNombre.length > 0 && (
+              <p className="col-span-3 text-left text-xs text-steel-400">
+                Sin nombre: {c.ventasClase.ticketsSinNombre.map((t) => `ticket #${t.numero} (${t.personas})`).join(' · ')}
+              </p>
             )}
           </div>
         )}
@@ -796,7 +844,11 @@ function TarjetaClase({ c, onClick }: { c: Clase; onClick: () => void }) {
         {c.nivel && c.nivel !== 'todos' && ` · ${nivelTexto(c.nivel)}`}
       </p>
       {c.plan && <p className="truncate text-[11px] text-steel-500">Plan {c.plan}</p>}
-      {Number(c.precio ?? 0) > 0 && <p className="tnum mt-0.5 text-[11px] font-bold text-flame-300">{fmt(Number(c.precio), c.moneda)} · se paga aparte</p>}
+      {Number(c.precio ?? 0) > 0 && (
+        <p className="tnum mt-0.5 text-[11px] font-bold text-flame-300">
+          {fmt(Number(c.precio), c.moneda)} · {c.pagaron} vendida(s)
+        </p>
+      )}
       <div className="mt-2">
         <BarrasCaracteristicas car={c.caracteristicas} compacto />
       </div>

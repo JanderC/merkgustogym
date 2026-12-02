@@ -154,9 +154,15 @@ export default function Cobrar() {
     refetchInterval: tab === 'clases' ? 30_000 : false,
   });
   const addClase = (c: ClasePos) => {
+    // Sin cliente se vende como un producto: cada toque suma una persona
     if (!cliente) {
-      toast.warning('Primero busca o registra a la persona', { description: 'Queda inscrita en la clase con su pago. Si es nueva, usa «Nuevo cliente» (solo cédula, nombre y teléfono).' });
-      return;
+      const ya = lineas.find((l) => l.key === `c${c.id}`);
+      const libres = c.cupo ? c.cupo - c.inscritos - (ya?.cantidad ?? 0) : Infinity;
+      if (libres <= 0) {
+        toast.warning(`Cupo lleno en ${c.nombre}`);
+        return;
+      }
+      if (ya) return setLineas((ls) => ls.map((l) => (l.key === ya.key ? { ...l, cantidad: Math.min(50, l.cantidad + 1) } : l)));
     }
     if (c.cubierto) {
       toast.info(`Tiene ${c.cubierto} vigente: la clase le sale incluida`, { description: 'Inscríbelo desde Clases, sin cobrar.' });
@@ -173,9 +179,13 @@ export default function Cobrar() {
     setLineas((ls) =>
       ls.some((l) => l.key === `c${c.id}`)
         ? ls
-        : [...ls, { key: `c${c.id}`, tipo: 'clase', id: c.id, nombre: `Clase ${c.nombre}`, detalle: `${c.esHoy ? 'Hoy' : fechaDia(c.dia)} ${c.hora}`, precio: c.precio, moneda: c.moneda, cantidad: 1, color: c.color }],
+        : [...ls, { key: `c${c.id}`, tipo: 'clase', id: c.id, nombre: `Clase ${c.nombre}`, detalle: `${c.esHoy ? 'Hoy' : fechaDia(c.dia)} ${c.hora}`, precio: c.precio, moneda: c.moneda, cantidad: 1, color: c.color, stock: c.cupo ? Math.max(1, c.cupo - c.inscritos) : 50 }],
     );
   };
+  // Con cliente, la clase es solo para él (1 persona); sin cliente se puede vender a varias
+  useEffect(() => {
+    if (cliente) setLineas((ls) => ls.map((l) => (l.tipo === 'clase' && l.cantidad > 1 ? { ...l, cantidad: 1 } : l)));
+  }, [cliente]);
   // ?clase=ID (viene de la clase: «Cobrar clase») → se agrega cuando cargan las clases del cliente
   useEffect(() => {
     if (claseEsperada === null || !clases || !cliente) return;
@@ -349,6 +359,8 @@ export default function Cobrar() {
             ? l
             : l.tipo === 'personalizado'
               ? { ...l, cantidad: Math.min(12, Math.max(1, l.cantidad + d)) }
+              : l.tipo === 'clase'
+                ? { ...l, cantidad: Math.min(l.stock ?? 50, Math.max(0, l.cantidad + d)) }
               : { ...l, cantidad: Math.max(0, l.controla && l.stock !== undefined ? Math.min(l.stock, l.cantidad + d) : l.cantidad + d) },
         )
         .filter((l) => l.cantidad > 0),
@@ -368,7 +380,7 @@ export default function Cobrar() {
             l.tipo === 'membresia'
               ? { tipo: 'membresia', id: l.id, acompanantes: l.acompanantes?.map((a) => a.id), desde: l.desde }
               : l.tipo === 'clase'
-                ? { tipo: 'clase', claseId: l.id }
+                ? { tipo: 'clase', claseId: l.id, ...(!cliente && { cantidad: l.cantidad }) }
                 : l.tipo === 'personalizado'
                 ? { tipo: 'personalizado', entrenadorId: l.entrenadorId, periodo: l.periodo, cantidad: l.cantidad, ...(l.precioEditado && { precioEspecial: l.especial ? l.precio : null }) }
                 : l.tipo === 'abono'
@@ -469,7 +481,7 @@ export default function Cobrar() {
               </div>
               <button
                 className="btn-ghost btn-sm"
-                onClick={() => (setCliente(null), setLineas((l) => l.filter((x) => x.tipo === 'producto' || (x.tipo === 'membresia' && !!cat?.planes.find((p) => p.id === x.id && esPaseSinCliente(p))))))}
+                onClick={() => (setCliente(null), setLineas((l) => l.filter((x) => x.tipo === 'producto' || x.tipo === 'clase' || (x.tipo === 'membresia' && !!cat?.planes.find((p) => p.id === x.id && esPaseSinCliente(p))))))}
               >
                 <X className="h-4 w-4" /> Cambiar
               </button>
@@ -535,13 +547,13 @@ export default function Cobrar() {
             <Empty icon={<CalendarClock className="h-7 w-7" />} title="No hay clases con precio en los próximos días" hint="Ponle precio a la clase (ej. bailoterapia) en Clases › editar: se vende aparte, como un producto." />
           ) : (
             <div className="space-y-3">
-              {!cliente && <p className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-2.5 text-sm text-steel-400">Busca o registra a la persona arriba: queda inscrita en la clase con su pago. No necesita mensualidad.</p>}
+              {!cliente && <p className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-2.5 text-sm text-steel-400">Sin cliente se vende como un producto: cada toque suma una persona. Si eliges al cliente arriba, queda inscrito a su nombre.</p>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {clases.map((c) => {
                   const sel = lineas.some((l) => l.key === `c${c.id}`);
                   const estado = c.cubierto ? `Incluida en su ${c.cubierto}` : c.pagado ? 'Ya la pagó' : c.lleno && !c.inscrito ? 'Cupo lleno' : null;
                   return (
-                    <button key={c.id} onClick={() => addClase(c)} className={cx('plate card-hover p-5 pt-7 text-left', sel && 'border-flame-500/60 ring-2 ring-flame-500/40', (!cliente || estado) && 'opacity-60')}>
+                    <button key={c.id} onClick={() => addClase(c)} className={cx('plate card-hover p-5 pt-7 text-left', sel && 'border-flame-500/60 ring-2 ring-flame-500/40', estado && 'opacity-60')}>
                       <span className="absolute inset-x-0 top-0 h-1 rounded-t-2xl" style={{ background: c.color }} />
                       <p className="font-display text-lg font-extrabold text-white">{c.nombre}</p>
                       <p className="mt-0.5 text-xs font-bold text-flame-300">
@@ -741,7 +753,7 @@ export default function Cobrar() {
                         {l.tipo === 'membresia' && !cliente && <span className="font-bold text-steel-400"> · sin cliente</span>}
                       </p>
                     </div>
-                    {l.tipo === 'producto' || l.tipo === 'personalizado' ? (
+                    {l.tipo === 'producto' || l.tipo === 'personalizado' || (l.tipo === 'clase' && !cliente) ? (
                       <div className="flex items-center gap-1">
                         <button className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] hover:bg-white/10" onClick={() => cambiarCant(l.key, -1)}>
                           <Minus className="h-3.5 w-3.5" />
@@ -865,7 +877,15 @@ export default function Cobrar() {
           ))}
           {(exito.clases ?? []).map((c, i) => (
             <p key={`cl${i}`} className="mt-3 rounded-xl border border-ok/20 bg-ok/[0.06] p-3 text-center text-sm text-ok">
-              Inscrito en <b>{c.nombre}</b> · {fechaDia(c.dia)} {c.hora} — pagado
+              {c.sinCliente ? (
+                <>
+                  <b>{c.personas}</b> persona(s) sin nombre en <b>{c.nombre}</b> · {fechaDia(c.dia)} {c.hora} — pagado
+                </>
+              ) : (
+                <>
+                  Inscrito en <b>{c.nombre}</b> · {fechaDia(c.dia)} {c.hora} — pagado
+                </>
+              )}
             </p>
           ))}
           {(exito.personalizados ?? []).map((p, i) => (
