@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Award, Banknote, CalendarClock, CheckCircle2, Printer, Receipt } from 'lucide-react';
-import { PagarModal, type FilaNomina } from '../../components/NominaEntrenadores';
+import { Link } from 'react-router-dom';
+import type { FilaNomina } from '../../components/NominaEntrenadores';
 import { useMemo, useState } from 'react';
 import { BarSerie } from '../../components/charts';
 import { cx, Empty, Field, Loading, PageHeader, Stat, Tabs } from '../../components/ui';
@@ -45,7 +46,6 @@ export default function Reportes() {
   const { data: r, isLoading } = useQuery({ queryKey: ['reporte', desde, hasta], queryFn: () => api<Reporte>('/dashboard/reporte', { query: { desde, hasta } }) });
   // Lo que se les debe a los entrenadores (personalizados y su parte de las clases) hasta el final del periodo
   const { data: nomina } = useQuery({ queryKey: ['nomina', desde, hasta], queryFn: () => api<FilaNomina[]>('/entrenadores/nomina', { query: { desde, hasta } }) });
-  const [pagar, setPagar] = useState<FilaNomina | null>(null);
   // Solo personalizados y clases (el sueldo se paga en Entrenadores › Pagos): los que tienen algo pendiente
   // o que tuvieron personalizados en el periodo (para ver si ya se les pagó)
   const conPz = new Set((r?.personalizados ?? []).map((p) => p.entrenadorId));
@@ -229,8 +229,8 @@ export default function Reportes() {
               <Banknote className="h-5 w-5 text-flame-400" /> Por pagar a los entrenadores
             </p>
             <p className="mb-3 mt-1 text-xs text-steel-500">
-              El dinero de personalizados y clases entra completo a la caja (la cajera lo entrega en su cierre). El sistema lo separa al cobrar: la parte del entrenador no cuenta como del gimnasio. Cuando le pagas aquí (o en
-              Entrenadores › Pagos) queda como «Entrega de personalizados / clases» y esos cobros quedan marcados como pagados.
+              El dinero de personalizados y clases entra completo a la caja (la cajera lo entrega en su cierre). El sistema lo separa al cobrar: la parte del entrenador no cuenta como del gimnasio. Se le paga en el módulo
+              Pagos: queda como «Entrega de personalizados / clases» y esos cobros quedan marcados como pagados.
             </p>
             {!porPagar.length ? (
               <Empty title="No hay nada por pagarles en este periodo" />
@@ -258,9 +258,9 @@ export default function Reportes() {
                         <td className="tnum text-right font-bold text-flame-300">{pendiente(n) ? fmt(n.personalizados.monto + (n.clasesCobradas?.monto ?? 0), n.moneda) : '—'}</td>
                         <td className="text-right">
                           {pendiente(n) > 0 && !n.pagos.length ? (
-                            <button className="btn-primary btn-sm" onClick={() => setPagar(n)}>
-                              <Banknote className="h-4 w-4" /> Pagar
-                            </button>
+                            <Link to="/panel/pagos" className="btn-primary btn-sm">
+                              <Banknote className="h-4 w-4" /> Ir a Pagos
+                            </Link>
                           ) : n.pagos.length ? (
                             <span className="chip border-ok/30 bg-ok/10 text-ok" title={pendiente(n) ? 'Lo cobrado después de ese pago entra en el próximo' : undefined}>
                               <CheckCircle2 className="h-3.5 w-3.5" /> Pagado {n.pagos[0]!.totalTexto}
@@ -409,7 +409,6 @@ export default function Reportes() {
               </table>
             </div>
           </div>
-          {pagar && <PagarModal fila={pagar} desde={desde} hasta={hasta} onClose={() => setPagar(null)} />}
           {r.serie.length > 1 && (
             <div className="card p-5">
               <p className="mb-4 font-display font-extrabold text-white">Personas por día</p>

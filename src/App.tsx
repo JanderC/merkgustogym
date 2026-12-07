@@ -6,6 +6,7 @@ import { useAuth } from './lib/auth';
 import EntrenadoresKiosko from './pages/cajero/Entrenadores';
 import EntrenadoresAdmin from './pages/dueno/Entrenadores';
 import Finanzas from './pages/dueno/Finanzas';
+import Pagos from './pages/dueno/Pagos';
 import Inventario from './pages/dueno/Inventario';
 import TasasPage from './pages/dueno/Tasas';
 import Login from './pages/Login';
@@ -104,6 +105,7 @@ export default function App() {
         <Route path="asistencia" element={<Asistencia />} />
         <Route path="reportes" element={<Reportes />} />
         <Route path="finanzas" element={<Finanzas />} />
+        <Route path="pagos" element={<Protegido roles={GESTION}><Pagos /></Protegido>} />
         <Route path="tasas" element={<TasasPage />} />
         <Route path="entrenadores" element={<EntrenadoresAdmin />} />
         <Route path="catalogo" element={<Protegido roles={DUENO}><Catalogo /></Protegido>} />

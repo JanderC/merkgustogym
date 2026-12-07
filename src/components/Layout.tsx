@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Award, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShieldCheck, ShoppingCart, Store, Timer, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
+import { ArrowLeftRight, Award, Banknote, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShieldCheck, ShoppingCart, Store, Timer, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -102,6 +102,7 @@ const panelNav: Array<{ grupo: string; items: ItemNav[] }> = [
       { to: '/panel/caja-en-vivo', label: 'Caja en vivo', icon: Radio },
       { to: '/panel/cierres', label: 'Cierres de caja', icon: Vault },
       { to: '/panel/finanzas', label: 'Finanzas', icon: Wallet },
+      { to: '/panel/pagos', label: 'Pagos', icon: Banknote },
       { to: '/panel/ventas', label: 'Ventas', icon: Receipt },
       { to: '/panel/tasas', label: 'Tasas del día', icon: ArrowLeftRight },
       { to: '/panel/reportes', label: 'Reportes', icon: BarChart3 },

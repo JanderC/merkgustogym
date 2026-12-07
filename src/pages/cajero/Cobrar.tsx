@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownCircle, ArrowUpCircle, Award, CalendarCheck, CalendarClock, CheckCircle2, Dumbbell, HandCoins, Keyboard, Minus, Package, Plus, Power, Receipt, ScanBarcode, ShoppingBag, Trash2, Undo2, UserPlus, UserRound, Users, X, Zap } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Award, CalendarCheck, CalendarClock, CheckCircle2, DoorOpen, Dumbbell, HandCoins, Keyboard, Minus, Package, Plus, Power, Receipt, ScanBarcode, ShoppingBag, Trash2, Undo2, UserPlus, UserRound, Users, X, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AbrirPuerta } from '../../components/AbrirPuerta';
+import { AbrirPuerta, useAbrirConTicket } from '../../components/AbrirPuerta';
 import { useEsGestion } from '../../components/AjustesAdmin';
 import { ClienteNuevo, EstadoLector, type VentaHecha } from '../../components/ClienteNuevo';
 import { DevolucionModal } from '../../components/Devolucion';
@@ -115,7 +115,8 @@ export default function Cobrar() {
   const [busqueda, setBusqueda] = useState('');
   const [categoria, setCategoria] = useState('Todas');
   const [elegirAcomp, setElegirAcomp] = useState<Plan | null>(null);
-  const [exito, setExito] = useState<(VentaHecha & { cliente: ClienteSel | null }) | null>(null);
+  const [exito, setExito] = useState<(VentaHecha & { cliente: ClienteSel | null; puerta?: number }) | null>(null);
+  const abrirPuerta = useAbrirConTicket();
   const buscarRef = useRef<HTMLInputElement>(null);
   const clienteRef = useRef<HTMLDivElement>(null);
   const [mov, setMov] = useState<null | 'ingreso' | 'egreso'>(null);
@@ -391,7 +392,13 @@ export default function Cobrar() {
         },
       }),
     onSuccess: (r) => {
-      setExito({ ...r, cliente });
+      // Personas que pagaron entrar por la puerta: clases y planes sin lector (día / rutina)
+      const puerta = lineas.reduce((n, l) => {
+        if (l.tipo === 'clase') return n + l.cantidad;
+        const p = l.tipo === 'membresia' ? cat?.planes.find((x) => x.id === l.id) : undefined;
+        return p && !p.accesoLector ? n + Math.max(1, p.personas) : n;
+      }, 0);
+      setExito({ ...r, cliente, puerta });
       limpiar();
       ['turno', 'catalogo', 'socios', 'socio', 'personalizados', 'pos-clases', 'clases', 'clase'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
     },
@@ -858,6 +865,11 @@ export default function Cobrar() {
             {exito.cliente && <p className="mt-1 font-bold text-steel-100">{exito.cliente.nombre}</p>}
           </div>
           {exito.vuelto && <p className="mt-4 rounded-xl border border-sky-400/30 bg-sky-400/[0.08] p-3 text-center text-lg font-bold text-sky-300">Entrega de vuelto: {exito.vuelto.texto}</p>}
+          {!!exito.puerta && exito.id && (
+            <button className="btn-primary btn-xl mt-4 w-full" disabled={abrirPuerta.isPending} onClick={() => abrirPuerta.mutate(exito.id!)}>
+              <DoorOpen className="h-5 w-5" /> Abrir puerta{exito.puerta > 1 ? ` (pagaron ${exito.puerta})` : ''}
+            </button>
+          )}
           {exito.deuda && <p className="mt-3 rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-center text-sm text-warn">Quedó debiendo {exito.deuda.texto}</p>}
           <div className="mt-4 space-y-1 rounded-xl bg-white/[0.03] p-4 text-sm">
             {exito.items.map((it, i) => (

@@ -36,6 +36,7 @@ interface Datos {
 }
 
 export interface VentaHecha {
+  id?: string;
   numero: number;
   totales: Record<Moneda, number>;
   vuelto: { texto: string } | null;

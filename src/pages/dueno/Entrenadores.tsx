@@ -3,7 +3,6 @@ import { Ban, Camera, Check, FileText, ScanFace, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { EquipoEntrenadores, tipoCls, type FilaReporte, type Marcacion, type Permiso } from '../../components/EntrenadorGestion';
-import { NominaEntrenadores } from '../../components/NominaEntrenadores';
 import { cx, Empty, Field, Loading, Modal, PageHeader, Tabs } from '../../components/ui';
 import { Paginacion, Th, useTabla } from '../../components/Tabla';
 import { api } from '../../lib/api';
@@ -11,7 +10,7 @@ import { fecha, fechaHora, hoyISO, sumarDias } from '../../lib/format';
 import { archivoUrl } from './Cierres';
 
 export default function EntrenadoresAdmin() {
-  const [tab, setTab] = useState<'equipo' | 'marcaciones' | 'permisos' | 'reporte' | 'pagos'>('equipo');
+  const [tab, setTab] = useState<'equipo' | 'marcaciones' | 'permisos' | 'reporte'>('equipo');
   const { data: pendientes } = useQuery({ queryKey: ['permisos', 'pendiente'], queryFn: () => api<Permiso[]>('/entrenadores/permisos', { query: { estado: 'pendiente' } }), refetchInterval: 30_000 });
   return (
     <div>
@@ -27,7 +26,6 @@ export default function EntrenadoresAdmin() {
             { value: 'marcaciones', label: 'Marcaciones' },
             { value: 'permisos', label: `Permisos${pendientes?.length ? ` (${pendientes.length})` : ''}` },
             { value: 'reporte', label: 'Reporte' },
-            { value: 'pagos', label: 'Pagos' },
           ]}
         />
       </div>
@@ -35,7 +33,6 @@ export default function EntrenadoresAdmin() {
       {tab === 'marcaciones' && <Marcaciones />}
       {tab === 'permisos' && <Permisos />}
       {tab === 'reporte' && <Reporte />}
-      {tab === 'pagos' && <NominaEntrenadores />}
     </div>
   );
 }
