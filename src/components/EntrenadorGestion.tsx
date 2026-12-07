@@ -27,8 +27,9 @@ import {
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
-import { fechaHora, hace, hoyISO, hora, sumarDias } from '../lib/format';
-import type { BioEstado, EntrenadorHoy, Horario, TipoMarcacion } from '../lib/types';
+import { fecha, fechaHora, hace, hoyISO, hora, sumarDias } from '../lib/format';
+import type { BioEstado, EntrenadorHoy, EstadoPersonalizado, Horario, TipoMarcacion } from '../lib/types';
+import { EstadoPz } from '../pages/cajero/Personalizados';
 import { INFO, leerMonto, MONEDAS, type Moneda } from '../lib/monedas';
 import { EntrenadorAvatar, EstadoEntrenador, fotoEntrenadorUrl } from './entrenadores';
 import { FotoCaptura } from './FotoCaptura';
@@ -640,6 +641,14 @@ export function FichaEntrenador({ e, hoy, onClose, onEditar }: { e: Entrenador; 
   });
   const { data: permisos } = useQuery({ queryKey: ['ficha-ent', 'permisos', e.id], queryFn: () => api<Permiso[]>('/entrenadores/permisos', { query: { estado: 'todos', entrenadorId: e.id } }) });
   const mes = rep?.find((r) => r.id === e.id);
+  // Sus personalizados: quién está al día, por vencer, vencido o debe
+  const { data: pz } = useQuery({
+    queryKey: ['personalizados', 'ficha', e.id],
+    queryFn: () => api<{ filas: Array<{ socioId: string; nombre: string; estado: EstadoPersonalizado; estadoTexto: string; hasta: string | null; semana?: { semana: number; de: number } | null; ultimoPago: { fecha: string; precioTexto: string } | null }> }>('/personalizados', { query: { entrenadorId: e.id } }),
+    enabled: Number(e.personalizadoPrecio ?? 0) > 0,
+  });
+  const pzFilas = (pz?.filas ?? []).filter((f) => f.estado !== 'sin_pago');
+  const pzCuenta = (...es: EstadoPersonalizado[]) => pzFilas.filter((f) => es.includes(f.estado)).length;
 
   const activar = useMutation({
     mutationFn: () => api(`/entrenadores/${e.id}`, { method: 'PUT', body: { activo: !e.activo } }),
@@ -692,6 +701,36 @@ export function FichaEntrenador({ e, hoy, onClose, onEditar }: { e: Entrenador; 
         <Dato n={mes?.diasPermiso ?? '—'} t="Permisos" />
         <Dato n={mes?.ausencias ?? '—'} t="Ausencias" alerta={!!mes?.ausencias} />
       </div>
+
+      {Number(e.personalizadoPrecio ?? 0) > 0 && (
+        <>
+          <p className="label mt-6">Personalizados ({pzFilas.length})</p>
+          <div className="mb-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
+            <span className="chip border-ok/30 text-ok">{pzCuenta('al_dia', 'por_empezar')} al día</span>
+            {pzCuenta('vence') > 0 && <span className="chip border-warn/30 text-warn">{pzCuenta('vence')} vencen pronto</span>}
+            {pzCuenta('vencido') > 0 && <span className="chip border-bad/30 text-bad">{pzCuenta('vencido')} vencidos</span>}
+            {pzCuenta('debe') > 0 && <span className="chip border-sky-400/30 text-sky-300">{pzCuenta('debe')} deben</span>}
+          </div>
+          {!pzFilas.length ? (
+            <p className="text-sm text-steel-500">Todavía no tiene clientes de personalizado.</p>
+          ) : (
+            <div className="divide-y divide-white/[0.05] rounded-2xl border border-white/[0.06]">
+              {pzFilas.map((f) => (
+                <div key={f.socioId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate font-bold text-steel-100">{f.nombre}</span>
+                  <EstadoPz estado={f.estado} />
+                  <span className="w-full text-xs text-steel-500 sm:w-auto">
+                    {f.estadoTexto}
+                    {f.hasta && f.estado !== 'vencido' && ` · hasta ${fecha(f.hasta)}`}
+                    {f.semana && ` · semana ${f.semana.semana} de ${f.semana.de}`}
+                    {f.ultimoPago && ` · pagó ${fecha(f.ultimoPago.fecha)} (${f.ultimoPago.precioTexto})`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
 
       <p className="label mt-6">Horario</p>
       <div className="flex flex-wrap gap-1.5">

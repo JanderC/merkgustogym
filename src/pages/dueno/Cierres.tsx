@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownCircle, ArrowUpCircle, Ban, CheckCheck, FileImage, Lock, Vault } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Ban, CheckCheck, FileImage, Lock, Printer, Vault } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { BotonExcel } from '../../components/BotonExcel';
@@ -8,6 +8,7 @@ import { Paginacion, Th, useTabla } from '../../components/Tabla';
 import { API, api, session } from '../../lib/api';
 import { duracion, fechaHora, hoyISO, hora, money, moneySigned, sumarDias } from '../../lib/format';
 import { fmt, INFO, type Moneda } from '../../lib/monedas';
+import { esc, imprimir, tabla } from '../../lib/imprimir';
 import type { Movimiento, ResumenTurno } from '../../lib/types';
 
 interface VentaTurno {
@@ -58,6 +59,52 @@ export function AnularVenta({ venta, onClose, onDone }: { venta: { id: string; n
 
 const signoMoneda = (n: number, m: Moneda) => (n === 0 ? '✓' : `${n > 0 ? '+' : '−'}${fmt(Math.abs(n), m)}`);
 
+/** Cierre de caja listo para imprimir (o guardar como PDF), con espacio para las firmas. */
+export function imprimirCierre(t: ResumenTurno & { ventas: VentaTurno[]; movimientos: Movimiento[] }) {
+  const abierto = t.estado === 'abierto';
+  const dif = (n: number) => (n === 0 ? '0' : moneySigned(n));
+  const cuerpo = `
+  <div class="grid">
+    <div class="caja">Vendido<b>${money(t.totalVendidoRef)}</b>${t.fiadoRef > 0 ? `fiado ${money(t.fiadoRef)}` : ''}</div>
+    <div class="caja">Gastos de caja<b>${money(t.egresosRef)}</b>${t.ingresosRef > 0 ? `ingresos ${money(t.ingresosRef)}` : ''}</div>
+    <div class="caja">Entregó<b>${abierto ? '—' : money(t.totalDeclaradoRef)}</b></div>
+    <div class="caja">Resultado<b class="${!abierto && t.declaro && t.diferencia < 0 ? 'mal' : 'bien'}">${abierto ? 'Turno abierto' : t.declaro ? dif(t.diferencia) : 'Sin declarar'}</b></div>
+  </div>
+  <h2>Arqueo por método y moneda</h2>
+  ${tabla(
+    ['Método', 'Moneda', 'Fondo', 'Cobrado', 'Vueltos', 'Ingresos', 'Gastos', 'Esperado', 'Entregó', 'Diferencia'],
+    t.metodos.map((m) => [m.nombre, m.moneda, fmt(m.fondo, m.moneda), fmt(m.cobrado, m.moneda), fmt(m.vueltos, m.moneda), fmt(m.ingresos, m.moneda), fmt(m.egresos, m.moneda), fmt(m.esperado, m.moneda), abierto ? '—' : fmt(m.declarado, m.moneda), abierto ? '—' : fmt(m.diferencia, m.moneda)]),
+    [2, 3, 4, 5, 6, 7, 8, 9],
+  )}
+  ${
+    t.movimientos.length
+      ? `<h2>Gastos e ingresos (${t.movimientos.length})</h2>${tabla(
+          ['Hora', 'Tipo', 'Categoría', 'Concepto', 'Método', 'Monto'],
+          t.movimientos.map((m) => [hora(m.creadoEn), m.tipo, m.categoria, `${m.concepto}${m.anulado ? ' (ANULADO)' : ''}`, m.metodoNombre, fmt(Number(m.monto), m.moneda)]),
+          [5],
+        )}`
+      : ''
+  }
+  <h2>Ventas (${t.ventas.filter((v) => v.estado === 'pagada').length} · anuladas ${t.ventas.filter((v) => v.estado === 'anulada').length})</h2>
+  ${tabla(
+    ['Ticket', 'Hora', 'Cliente', 'Detalle', 'Pagos', 'Total'],
+    t.ventas.map((v) => [
+      `#${v.numero}${v.estado === 'anulada' ? ' ANULADA' : ''}`,
+      hora(v.creadoEn),
+      v.socio ?? 'Sin cliente',
+      (v.items ?? []).map((i) => `${i.descripcion}${i.cantidad > 1 ? ` ×${i.cantidad}` : ''}`).join(', '),
+      (v.pagos ?? []).map((p) => `${p.vuelto ? 'Vuelto ' : ''}${p.metodo} ${fmt(Math.abs(p.montoMoneda), p.moneda)}`).join(' + '),
+      money(v.totalRef),
+    ]),
+    [5],
+    ['', '', '', '', 'Total vendido', money(t.totalVendidoRef)],
+  )}
+  ${t.notaCajero ? `<p class="nota">Nota de la cajera: ${esc(t.notaCajero)}</p>` : ''}
+  ${t.notaDueno ? `<p class="nota">Nota de revisión: ${esc(t.notaDueno)}</p>` : ''}
+  <div class="firmas"><div>Entregó: ${esc(t.cajero)}</div><div>Recibió</div></div>`;
+  imprimir(`Cierre de caja · Turno #${t.numero}`, `${t.cajero} · ${fechaHora(t.abiertoEn)} → ${t.cerradoEn ? fechaHora(t.cerradoEn) : 'abierto'} · ${t.estado === 'revisado' ? 'revisado' : t.estado}`, cuerpo);
+}
+
 export function TurnoDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient();
   const [nota, setNota] = useState('');
@@ -97,10 +144,16 @@ export function TurnoDrawer({ id, onClose }: { id: string; onClose: () => void }
                 <Lock className="h-4 w-4" /> Cerrar este turno
               </button>
               <BotonExcel path={`/caja/exportar/turno/${t.id}`} label="Excel del turno" />
+              <button className="btn-ghost" onClick={() => imprimirCierre(t)}>
+                <Printer className="h-4 w-4" /> Imprimir
+              </button>
             </div>
           ) : t.estado === 'cerrado' ? (
             <div className="flex w-full flex-wrap gap-2">
               <BotonExcel path={`/caja/exportar/turno/${t.id}`} label="Excel" />
+              <button className="btn-ghost" onClick={() => imprimirCierre(t)}>
+                <Printer className="h-4 w-4" /> Imprimir
+              </button>
               <input className="input flex-1" placeholder="Nota de revisión (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} />
               <button className="btn-primary" disabled={revisar.isPending} onClick={() => revisar.mutate()}>
                 <CheckCheck className="h-4 w-4" /> Marcar revisado
@@ -109,7 +162,12 @@ export function TurnoDrawer({ id, onClose }: { id: string; onClose: () => void }
           ) : (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-ok">✓ Revisado{t.notaDueno ? ` · “${t.notaDueno}”` : ''}</p>
-              <BotonExcel path={`/caja/exportar/turno/${t.id}`} label="Excel del turno" />
+              <div className="flex gap-2">
+                <button className="btn-ghost" onClick={() => imprimirCierre(t)}>
+                  <Printer className="h-4 w-4" /> Imprimir cierre
+                </button>
+                <BotonExcel path={`/caja/exportar/turno/${t.id}`} label="Excel del turno" />
+              </div>
             </div>
           )
         }

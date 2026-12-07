@@ -11,7 +11,7 @@ import type { PagoTipo } from './EntrenadorGestion';
 import { Paginacion, Th, useTabla } from './Tabla';
 import { cx, Empty, Field, Loading, Modal } from './ui';
 
-interface FilaNomina {
+export interface FilaNomina {
   id: string;
   nombre: string;
   pagoTipo: PagoTipo;
@@ -211,7 +211,7 @@ export function NominaEntrenadores() {
   );
 }
 
-function PagarModal({ fila, desde, hasta, onClose }: { fila: FilaNomina; desde: string; hasta: string; onClose: () => void }) {
+export function PagarModal({ fila, desde, hasta, onClose }: { fila: FilaNomina; desde: string; hasta: string; onClose: () => void }) {
   const qc = useQueryClient();
   const { data: cat } = useCatalogo();
   const [bonos, setBonos] = useState('');
@@ -225,8 +225,8 @@ function PagarModal({ fila, desde, hasta, onClose }: { fila: FilaNomina; desde: 
   const m = useMutation({
     mutationFn: () => api<{ totalTexto: string }>('/entrenadores/pagos', { body: { entrenadorId: fila.id, desde, hasta, bonos: leerMonto(bonos), descuentos: leerMonto(descuentos), metodo: metodoOk, nota: nota || null } }),
     onSuccess: (r) => {
-      toast.success(`Pago a ${fila.nombre} registrado: ${r.totalTexto}`, { description: 'Quedó como egreso “Entrenadores” en finanzas' });
-      ['nomina', 'pagos-ent', 'finanzas', 'personalizados'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
+      toast.success(`Pago a ${fila.nombre} registrado: ${r.totalTexto}`, { description: 'Lo de personalizados y clases queda como entrega al entrenador (no es gasto del gimnasio); el sueldo, como egreso «Entrenadores».' });
+      ['nomina', 'pagos-ent', 'finanzas', 'personalizados', 'reporte'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     },
     onError: (e: Error) => toast.error(e.message),
