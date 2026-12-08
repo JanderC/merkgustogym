@@ -13,7 +13,7 @@ import { Paginacion, Th, useTabla } from '../../components/Tabla';
 import { Avatar, cx, Empty, Loading, PageHeader, Stat, Tabs } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { fecha, fechaDia } from '../../lib/format';
+import { fechaDia } from '../../lib/format';
 import type { EstadoPersonalizado } from '../../lib/types';
 
 interface Fila {
@@ -30,6 +30,7 @@ interface Fila {
   hasta: string | null;
   diasRestantes: number;
   ultimoPago: { fecha: string; ticket: number | null; precioTexto: string; duracion: string; sinCobro?: boolean } | null;
+  historial?: Array<{ id: number; fecha: string; precioTexto: string; duracion: string; periodo: string; ticket: number | null; sinCobro: boolean }>;
   ultimo: { id: number; fechaInicio: string; fechaFin: string } | null;
   semana?: { semana: number; de: number } | null;
   deudaTexto: string | null;
@@ -253,7 +254,7 @@ export default function Personalizados() {
                     <th><Th t={t} col="entrenador">Entrenador</Th></th>
                     <th><Th t={t} col="estado">Estado</Th></th>
                     <th><Th t={t} col="hasta">Pagado hasta</Th></th>
-                    <th><Th t={t} col="ultimo">Último pago</Th></th>
+                    <th><Th t={t} col="ultimo">Pagó · fecha</Th></th>
                     <th />
                   </tr>
                 </thead>
@@ -280,14 +281,24 @@ export default function Personalizados() {
                         <td className="text-xs text-steel-400">
                           {f.ultimoPago ? (
                             <>
-                              <p className="text-steel-300">
-                                {fecha(f.ultimoPago.fecha)} · {f.ultimoPago.duracion}
-                              </p>
+                              <p className="tnum font-display text-base font-extrabold text-white">{f.ultimoPago.precioTexto}</p>
+                              <p className="font-bold text-steel-200">el {diaPago(f.ultimoPago.fecha)}</p>
                               <p className="tnum">
-                                {f.ultimoPago.precioTexto}
+                                {f.ultimoPago.duracion}
                                 {f.ultimoPago.ticket && ` · ticket #${f.ultimoPago.ticket}`}
-                                {f.pagos > 1 && ` · ${f.pagos} pagos`}
                               </p>
+                              {(f.historial?.length ?? 0) > 1 && (
+                                <details className="mt-1">
+                                  <summary className="cursor-pointer text-[11px] font-bold text-flame-400">Ver sus {f.historial!.length} pagos</summary>
+                                  <div className="mt-1 space-y-0.5 border-l border-white/10 pl-2">
+                                    {f.historial!.map((h) => (
+                                      <p key={h.id} className="tnum whitespace-nowrap">
+                                        <b className="text-steel-200">{h.precioTexto}</b> el {diaPago(h.fecha)} · {h.duracion} ({h.periodo}){h.ticket && ` · #${h.ticket}`}
+                                      </p>
+                                    ))}
+                                  </div>
+                                </details>
+                              )}
                               {f.semana && (
                                 <span className={cx('mt-1 inline-block rounded-full px-1.5 py-px text-[11px] font-bold', f.semana.semana >= f.semana.de ? 'bg-warn/15 text-warn' : 'bg-flame-500/10 text-flame-300')}>
                                   Va en la semana {f.semana.semana} de {f.semana.de}
@@ -338,3 +349,8 @@ export default function Personalizados() {
 }
 
 const ORDEN_ESTADO: Record<EstadoPersonalizado, number> = { debe: 0, vencido: 1, vence: 2, sin_pago: 3, por_empezar: 4, al_dia: 5 };
+
+/** Día en que pagó, en la hora local (un cobro de las 9 pm no debe salir con la fecha del día siguiente). */
+function diaPago(ts: string) {
+  return new Date(ts).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' });
+}
