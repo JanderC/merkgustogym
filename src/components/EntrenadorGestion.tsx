@@ -172,7 +172,7 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
     pin: '',
     pagoTipo: (e?.pagoTipo ?? 'ninguno') as PagoTipo,
     pagoTarifa: e?.pagoTarifa ? String(Number(e.pagoTarifa)) : '',
-    pagoMoneda: (e?.pagoMoneda ?? 'USD') as Moneda,
+    pagoMoneda: (e?.pagoMoneda ?? 'COP') as Moneda,
     pzActivo: !!(e?.personalizadoPrecio && Number(e.personalizadoPrecio) > 0),
     pzPrecio: e?.personalizadoPrecio ? String(Number(e.personalizadoPrecio)) : '',
     pzSemanal: e?.personalizadoSemanal ? String(Number(e.personalizadoSemanal)) : '',
