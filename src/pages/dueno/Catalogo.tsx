@@ -160,13 +160,21 @@ function PlanModal({ plan, onClose, onEliminar }: { plan: Partial<Plan> | null; 
         <Field label="Orden en caja">
           <NumInput value={f.orden} min={0} max={999} onChange={(n) => setF({ ...f, orden: n })} />
         </Field>
-        <div className="col-span-2 rounded-2xl border border-white/[0.06]">
-          <Toggle
-            checked={f.accesoLector}
-            onChange={(v) => setF({ ...f, accesoLector: v })}
-            label="Da acceso por el lector facial"
-            hint={f.accesoLector ? 'El lector le abre la puerta mientras esté vigente (semanal, mensual…)' : 'Pase diario / rutinas: entra registrándose en recepción, el lector no le abre'}
-          />
+        <div className="col-span-2">
+          <span className="label">¿Cómo entra?</span>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                { v: true, t: 'Con rostro (lector facial)', d: 'El lector le abre mientras esté vigente (semanal, mensual…)' },
+                { v: false, t: 'Con botón al pagar', d: 'Día / rutina: al cobrarlo, la caja abre la puerta (no necesita rostro). Se puede cobrar sin cliente.' },
+              ] as const
+            ).map((o) => (
+              <button key={String(o.v)} type="button" onClick={() => setF({ ...f, accesoLector: o.v })} className={cx('rounded-xl border p-3 text-left', f.accesoLector === o.v ? 'border-flame-500/60 bg-flame-500/[0.08]' : 'border-white/[0.07]')}>
+                <p className="text-sm font-bold text-steel-100">{o.t}</p>
+                <p className="text-[11px] text-steel-500">{o.d}</p>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="col-span-2 grid grid-cols-2 items-end gap-4">
           <Toggle checked={f.congelable} onChange={(v) => setF({ ...f, congelable: v })} label="Se puede congelar" hint="Viajes o lesiones: los días se devuelven al reanudar" />

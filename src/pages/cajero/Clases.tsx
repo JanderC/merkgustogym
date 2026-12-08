@@ -74,6 +74,8 @@ interface Clase {
   pagaron: number;
   /** % del precio que es del profesor */
   pctEntrenador?: string | number;
+  /** Pagada, abre la puerta desde caja (sin rostro) */
+  abrePuerta?: boolean;
 }
 interface Inscrito {
   socioId: string;
@@ -221,6 +223,7 @@ function ClaseEditor({ clase, fechaInicial, onClose, onGuardada }: { clase?: Cla
     precio: Number(clase?.precio ?? 0) > 0 ? String(Number(clase!.precio)).replace('.', ',') : '',
     moneda: (clase?.moneda ?? 'COP') as Moneda,
     pctEntrenador: clase?.pctEntrenador !== undefined ? Number(clase.pctEntrenador) : 50,
+    abrePuerta: clase?.abrePuerta ?? true,
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   const m = useMutation({
@@ -363,6 +366,21 @@ function ClaseEditor({ clase, fechaInicial, onClose, onGuardada }: { clase?: Cla
                 : 'Vacío = sin precio: quien no tenga mensualidad entra como cortesía o pagando un pase.'}
             </p>
             {f.precio.trim() && leerMonto(f.precio) > 0 && (
+              <div className="mt-3 grid gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-2">
+                {(
+                  [
+                    { v: true, t: 'Entra con botón', d: 'Al pagar se abre la puerta desde caja (no necesita rostro)' },
+                    { v: false, t: 'Entra con rostro', d: 'Pasa por el lector con su mensualidad' },
+                  ] as const
+                ).map((o) => (
+                  <button key={String(o.v)} type="button" onClick={() => set('abrePuerta', o.v)} className={cx('rounded-xl border p-2.5 text-left', f.abrePuerta === o.v ? 'border-flame-500/60 bg-flame-500/[0.08]' : 'border-white/[0.07]')}>
+                    <p className="text-sm font-bold text-steel-100">{o.t}</p>
+                    <p className="text-[11px] text-steel-500">{o.d}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+            {f.precio.trim() && leerMonto(f.precio) > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
                 <span className="text-sm text-steel-300">Para el profesor:</span>
                 {[50, 40, 60, 70, 100].map((n) => (
@@ -500,7 +518,7 @@ function ClaseDrawer({ id, onClose, onEditar }: { id: number; onClose: () => voi
   const repetir = useMutation({
     mutationFn: () =>
       api<Clase>('/clases', {
-        body: { nombre: c!.nombre, descripcion: c!.descripcion, planId: c!.planId, entrenadorId: c!.entrenadorId, fecha: sumarDias(c!.dia, 7), hora: c!.hora, duracionMin: c!.duracionMin, cupo: c!.cupo, nivel: c!.nivel, caracteristicas: c!.caracteristicas, color: c!.color, precio: Number(c!.precio ?? 0) > 0 ? Number(c!.precio) : null, moneda: c!.moneda, pctEntrenador: Number(c!.pctEntrenador ?? 50) },
+        body: { nombre: c!.nombre, descripcion: c!.descripcion, planId: c!.planId, entrenadorId: c!.entrenadorId, fecha: sumarDias(c!.dia, 7), hora: c!.hora, duracionMin: c!.duracionMin, cupo: c!.cupo, nivel: c!.nivel, caracteristicas: c!.caracteristicas, color: c!.color, precio: Number(c!.precio ?? 0) > 0 ? Number(c!.precio) : null, moneda: c!.moneda, pctEntrenador: Number(c!.pctEntrenador ?? 50), abrePuerta: c!.abrePuerta ?? true },
       }),
     onSuccess: (n) => (toast.success(`Repetida el ${diaLargo(n.dia)}`), refrescar()),
     onError: err,

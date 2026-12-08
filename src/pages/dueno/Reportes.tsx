@@ -20,6 +20,21 @@ interface Reporte {
   vendido: Array<{ tipo: string; descripcion: string; cantidad: number; monto: number }>;
   personalizados: Array<{ id: number; ticket: number; fecha: string; cliente: string; entrenadorId: string; entrenador: string; periodo: string; precioTexto: string; montoRef: number; desde: string; hasta: string; debe: boolean; pagadoEntrenador: boolean }>;
   clases: Array<{ id: number; nombre: string; cuando: string; profesor: string | null; personas: number; monto: number; profesorMonto: number; gimnasioMonto: number }>;
+  rentabilidad: {
+    ventas: number;
+    entro: number;
+    cobradoGym: number;
+    otrosIngresos: number;
+    costoProductos: number;
+    gastos: number;
+    gastosLista: Array<{ categoria: string; monto: number }>;
+    comprasMercancia: number;
+    utilidad: number;
+    margen: number;
+    productos: Array<{ nombre: string; cantidad: number; vendido: number; costo: number; ganancia: number; pct: number; sinCosto: boolean }>;
+    productosResumen: { vendido: number; costo: number; ganancia: number; pct: number };
+    clases: { personas: number; total: number; gimnasio: number; profesores: number };
+  };
 }
 
 /** Lunes de la semana de una fecha (semana de lunes a domingo). */
@@ -82,6 +97,23 @@ export default function Reportes() {
   const imprimirReporte = () => {
     if (!r) return;
     const cuerpo = `
+    <div class="grid">
+      <div class="caja">Entró al negocio<b>${money(r.rentabilidad.entro)}</b></div>
+      <div class="caja">− Costo de productos<b>${money(r.rentabilidad.costoProductos)}</b></div>
+      <div class="caja">− Gastos<b>${money(r.rentabilidad.gastos)}</b></div>
+      <div class="caja">= Le quedó al negocio<b class="${r.rentabilidad.utilidad >= 0 ? 'bien' : 'mal'}">${money(r.rentabilidad.utilidad)} (${r.rentabilidad.margen}%)</b></div>
+    </div>
+    ${
+      r.rentabilidad.productos.length
+        ? `<h2>Utilidad por producto</h2>${tabla(
+            ['Producto', 'Vendidos', 'Vendido', 'Costo', 'Ganancia', '%'],
+            r.rentabilidad.productos.map((p) => [p.nombre, p.cantidad, money(p.vendido), p.sinCosto ? 'sin costo' : money(p.costo), money(p.ganancia), p.sinCosto ? '—' : `${p.pct}%`]),
+            [1, 2, 3, 4, 5],
+            ['Total', r.rentabilidad.productos.reduce((s2, p) => s2 + p.cantidad, 0), money(r.rentabilidad.productosResumen.vendido), money(r.rentabilidad.productosResumen.costo), money(r.rentabilidad.productosResumen.ganancia), `${r.rentabilidad.productosResumen.pct}%`],
+          )}`
+        : ''
+    }
+    <h2>Ventas</h2>
     <div class="grid">
       <div class="caja">Ventas<b>${r.totales.ventas}</b>${r.totales.anuladas ? `${r.totales.anuladas} anulada(s)` : ''}</div>
       <div class="caja">Cobrado del gimnasio<b>${money(r.totales.cobradoGym)}</b></div>
@@ -182,6 +214,76 @@ export default function Reportes() {
             <Stat label="Diferencias" value={<span className={cx(r.cierres.faltantes < 0 ? 'text-bad' : 'text-ok')}>{moneySigned(r.cierres.faltantes)}</span>} hint={`Sobrantes ${money(r.cierres.sobrantes)}`} />
             <Stat label="Personalizados pagados" value={r.personalizados.length} hint={`${pzEnt.length} entrenador(es)`} />
             <Stat label="Clases vendidas" value={r.clases.reduce((s, c) => s + c.personas, 0)} hint={`${r.clases.length} clase(s)`} />
+          </div>
+
+          {/* ¿Es rentable? */}
+          <div className="card p-5">
+            <p className="mb-3 font-display font-extrabold text-white">¿Es rentable el negocio?</p>
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-xl border border-white/[0.06] p-3">
+                <p className="label">Entró al negocio</p>
+                <p className="tnum font-display text-xl font-extrabold text-white">{money(r.rentabilidad.entro)}</p>
+                <p className="text-[11px] text-steel-500">
+                  Planes, productos, la parte del gimnasio de las clases{r.rentabilidad.otrosIngresos ? ` y otros ingresos (${money(r.rentabilidad.otrosIngresos)})` : ''}. Sin personalizados.
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] p-3">
+                <p className="label">− Costo de productos</p>
+                <p className="tnum font-display text-xl font-extrabold text-bad">{money(r.rentabilidad.costoProductos)}</p>
+                <p className="text-[11px] text-steel-500">Lo que costó lo que se vendió</p>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] p-3">
+                <p className="label">− Gastos</p>
+                <p className="tnum font-display text-xl font-extrabold text-bad">{money(r.rentabilidad.gastos)}</p>
+                <p className="text-[11px] text-steel-500">{r.rentabilidad.gastosLista.slice(0, 3).map((g) => `${g.categoria} ${money(g.monto)}`).join(' · ') || 'Sin gastos'}</p>
+              </div>
+              <div className={cx('rounded-xl border p-3', r.rentabilidad.utilidad >= 0 ? 'border-ok/30 bg-ok/[0.06]' : 'border-bad/30 bg-bad/[0.06]')}>
+                <p className="label">= Le quedó al negocio</p>
+                <p className={cx('tnum font-display text-xl font-extrabold', r.rentabilidad.utilidad >= 0 ? 'text-ok' : 'text-bad')}>{money(r.rentabilidad.utilidad)}</p>
+                <p className="text-[11px] text-steel-500">Utilidad del {r.rentabilidad.margen}%</p>
+              </div>
+            </div>
+            {r.rentabilidad.clases.personas > 0 && (
+              <p className="mt-3 text-xs text-steel-400">
+                Clases: {r.rentabilidad.clases.personas} persona(s) · {money(r.rentabilidad.clases.total)} → gimnasio <b className="text-steel-200">{money(r.rentabilidad.clases.gimnasio)}</b> · profesores {money(r.rentabilidad.clases.profesores)}
+              </p>
+            )}
+            {r.rentabilidad.comprasMercancia > 0 && <p className="mt-1 text-xs text-steel-500">Compras de mercancía del periodo: {money(r.rentabilidad.comprasMercancia)} (es inventario: cuenta como costo cuando se vende).</p>}
+
+            {r.rentabilidad.productos.length > 0 && (
+              <>
+                <p className="mb-1.5 mt-5 text-[11px] font-bold uppercase tracking-wider text-steel-400">
+                  Utilidad por producto · total {money(r.rentabilidad.productosResumen.ganancia)} ({r.rentabilidad.productosResumen.pct}%)
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="table-base text-[13px]">
+                    <thead>
+                      <tr>
+                        <th>Producto</th>
+                        <th className="text-right">Vendidos</th>
+                        <th className="text-right">Vendido</th>
+                        <th className="text-right">Costo</th>
+                        <th className="text-right">Ganancia</th>
+                        <th className="text-right">% utilidad</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.rentabilidad.productos.map((p) => (
+                        <tr key={p.nombre}>
+                          <td className="font-bold text-steel-100">{p.nombre}</td>
+                          <td className="tnum text-right">{p.cantidad}</td>
+                          <td className="tnum text-right">{money(p.vendido)}</td>
+                          <td className="tnum text-right text-steel-400">{p.sinCosto ? <span className="text-warn">sin costo</span> : money(p.costo)}</td>
+                          <td className={cx('tnum text-right font-bold', p.ganancia >= 0 ? 'text-ok' : 'text-bad')}>{money(p.ganancia)}</td>
+                          <td className={cx('tnum text-right font-bold', p.sinCosto ? 'text-steel-500' : p.pct >= 30 ? 'text-ok' : p.pct >= 10 ? 'text-warn' : 'text-bad')}>{p.sinCosto ? '—' : `${p.pct}%`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {r.rentabilidad.productos.some((p) => p.sinCosto) && <p className="mt-1 text-[11px] text-warn">Los productos “sin costo” no tienen su costo cargado: dale Entrada con su costo en Inventario para saber su ganancia real.</p>}
+              </>
+            )}
           </div>
 
           {r.serie.length > 1 && (

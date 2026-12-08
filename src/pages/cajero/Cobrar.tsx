@@ -32,6 +32,8 @@ type Linea = {
   id: number;
   /** Clase: día y hora */
   detalle?: string;
+  /** Clase: pagada abre la puerta */
+  abre?: boolean;
   nombre: string;
   precio: number;
   moneda: Moneda;
@@ -66,6 +68,8 @@ interface ClasePos {
   inscritos: number;
   lleno: boolean;
   esHoy: boolean;
+  /** Pagada, abre la puerta desde caja */
+  abrePuerta?: boolean;
   /** Con cliente elegido: plan que ya lo cubre, si pagó o si ya está inscrito */
   cubierto?: string | null;
   pagado?: boolean;
@@ -180,7 +184,7 @@ export default function Cobrar() {
     setLineas((ls) =>
       ls.some((l) => l.key === `c${c.id}`)
         ? ls
-        : [...ls, { key: `c${c.id}`, tipo: 'clase', id: c.id, nombre: `Clase ${c.nombre}`, detalle: `${c.esHoy ? 'Hoy' : fechaDia(c.dia)} ${c.hora}`, precio: c.precio, moneda: c.moneda, cantidad: 1, color: c.color, stock: c.cupo ? Math.max(1, c.cupo - c.inscritos) : 50 }],
+        : [...ls, { key: `c${c.id}`, tipo: 'clase', id: c.id, nombre: `Clase ${c.nombre}`, detalle: `${c.esHoy ? 'Hoy' : fechaDia(c.dia)} ${c.hora}`, precio: c.precio, moneda: c.moneda, cantidad: 1, color: c.color, abre: c.abrePuerta !== false, stock: c.cupo ? Math.max(1, c.cupo - c.inscritos) : 50 }],
     );
   };
   // Con cliente, la clase es solo para él (1 persona); sin cliente se puede vender a varias
@@ -394,7 +398,8 @@ export default function Cobrar() {
     onSuccess: (r) => {
       // Personas que pagaron entrar por la puerta: clases y planes sin lector (día / rutina)
       const puerta = lineas.reduce((n, l) => {
-        if (l.tipo === 'clase') return n + l.cantidad;
+        if (l.tipo === 'clase') return l.abre === false ? n : n + l.cantidad;
+        if (l.tipo === 'personalizado') return n + 1;
         const p = l.tipo === 'membresia' ? cat?.planes.find((x) => x.id === l.id) : undefined;
         return p && !p.accesoLector ? n + Math.max(1, p.personas) : n;
       }, 0);
