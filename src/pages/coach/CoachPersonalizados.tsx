@@ -18,6 +18,7 @@ interface Respuesta {
   filas: Array<PersonalizadoCoach & { socioId: string; nombre: string; telefono: string | null; tieneFoto: boolean }>;
   tarifa: { mensual: string | null; semanal: string | null; comision: number };
   porCobrar: {
+    llevadoTexto?: string | null;
     texto: string;
     cantidad: number;
     retenidoTexto: string | null;
@@ -60,6 +61,9 @@ export function PersonalizadosCoach() {
           <p className="mt-1 text-sm text-steel-400">
             {p.cantidad} personalizado(s) cobrado(s) · todo es tuyo: el gimnasio te lo entrega
           </p>
+          {p.llevadoTexto && (
+            <p className="mt-2 text-xs font-bold text-amber-300">Ya te llevaste {p.llevadoTexto} desde la caja: se descuenta en tu próximo pago</p>
+          )}
           {p.retenidos > 0 && (
             <p className="mt-2 flex items-center gap-1.5 text-xs text-sky-300">
               <HandCoins className="h-3.5 w-3.5" /> +{p.retenidoTexto} cuando {p.retenidos === 1 ? 'tu cliente termine' : `${p.retenidos} clientes terminen`} de pagar

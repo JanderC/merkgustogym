@@ -64,7 +64,7 @@ export default function Reportes() {
   // Solo personalizados y clases (el sueldo se paga en Entrenadores › Pagos): los que tienen algo pendiente
   // o que tuvieron personalizados en el periodo (para ver si ya se les pagó)
   const conPz = new Set((r?.personalizados ?? []).map((p) => p.entrenadorId));
-  const pendiente = (n: FilaNomina) => n.personalizados.cantidad + (n.clasesCobradas?.cantidad ?? 0);
+  const pendiente = (n: FilaNomina) => n.personalizados.cantidad + (n.clasesCobradas?.cantidad ?? 0) + (n.adelantos?.cantidad ?? 0);
   const porPagar = (nomina ?? []).filter((n) => pendiente(n) > 0 || n.personalizados.retenidos > 0 || (n.clasesCobradas?.retenidos ?? 0) > 0 || conPz.has(n.id));
 
   const elegir = (k: keyof typeof rangos | 'custom') => {
@@ -357,7 +357,8 @@ export default function Reportes() {
                           {n.personalizados.retenidos > 0 && <span className="block text-[11px] text-sky-300">+{n.personalizados.retenidoTexto} cuando terminen de pagar</span>}
                         </td>
                         <td className="tnum text-right">{n.clasesCobradas?.cantidad ? `${n.clasesCobradas.montoTexto} (${n.clasesCobradas.cantidad})` : '—'}</td>
-                        <td className="tnum text-right font-bold text-flame-300">{pendiente(n) ? fmt(n.personalizados.monto + (n.clasesCobradas?.monto ?? 0), n.moneda) : '—'}</td>
+                        <td className="tnum text-right font-bold text-flame-300">{pendiente(n) ? fmt(n.personalizados.monto + (n.clasesCobradas?.monto ?? 0) - (n.adelantos?.monto ?? 0), n.moneda) : '—'}
+                          {(n.adelantos?.cantidad ?? 0) > 0 && <span className="block text-[11px] font-normal text-amber-300">ya se llevó {n.adelantos!.montoTexto}</span>}</td>
                         <td className="text-right">
                           {pendiente(n) > 0 && !n.pagos.length ? (
                             <Link to="/panel/pagos" className="btn-primary btn-sm">

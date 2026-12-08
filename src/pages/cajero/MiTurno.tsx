@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownCircle, ArrowUpCircle, EyeOff, HandCoins, ImageUp, Lock, ShieldCheck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -7,7 +7,7 @@ import { Field, Loading, Modal, PageHeader, Tabs } from '../../components/ui';
 import { api } from '../../lib/api';
 import { duracion, fechaHora, hora } from '../../lib/format';
 import { useCatalogo, useTurno } from '../../lib/hooks';
-import { INFO, leerMonto, MONEDAS, type Moneda } from '../../lib/monedas';
+import { fmt, INFO, leerMonto, MONEDAS, type Moneda } from '../../lib/monedas';
 import { AbrirTurno } from './Cobrar';
 
 export default function MiTurno() {
@@ -100,10 +100,12 @@ export default function MiTurno() {
 export function MovimientoModal({ tipo: tipoInicial, onClose, endpoint = '/pos/movimientos', onDone }: { tipo: 'egreso' | 'ingreso'; onClose: () => void; endpoint?: string; onDone?: () => void }) {
   const qc = useQueryClient();
   const { data: cat } = useCatalogo();
-  const [tipo, setTipo] = useState(tipoInicial);
+  const [tipo, setTipo] = useState<'egreso' | 'ingreso' | 'entrenador'>(tipoInicial);
+  // Pago a entrenador: solo desde la caja propia de la cajera (sale de su cierre)
+  const conEntrenador = endpoint === '/pos/movimientos';
   const [f, setF] = useState({ categoria: '', concepto: '', metodo: 'efectivo', moneda: 'COP' as Moneda, monto: '', referencia: '' });
   const [comprobante, setComprobante] = useState<string | null>(null);
-  const categorias = cat?.categorias[tipo] ?? [];
+  const categorias = tipo === 'entrenador' ? [] : (cat?.categorias[tipo] ?? []);
   const metodos = (cat?.metodos ?? []).filter((m) => m.monedas.includes(f.moneda));
   const m = useMutation({
     mutationFn: () => api(endpoint, { body: { tipo, ...f, categoria: f.categoria || categorias[0], monto: leerMonto(f.monto), comprobante } }),
@@ -124,9 +126,10 @@ export function MovimientoModal({ tipo: tipoInicial, onClose, endpoint = '/pos/m
   };
   return (
     <Modal
-      title={tipo === 'egreso' ? 'Registrar gasto de caja' : 'Registrar ingreso de caja'}
+      title={tipo === 'ingreso' ? 'Registrar ingreso de caja' : 'Registrar gasto de caja'}
       onClose={onClose}
       footer={
+        tipo === 'entrenador' ? undefined :
         <button className="btn-primary" disabled={m.isPending || f.concepto.trim().length < 3 || leerMonto(f.monto) <= 0} onClick={() => m.mutate()}>
           Registrar
         </button>
@@ -137,11 +140,15 @@ export function MovimientoModal({ tipo: tipoInicial, onClose, endpoint = '/pos/m
           value={tipo}
           onChange={(t) => (setTipo(t), setF({ ...f, categoria: '' }))}
           items={[
-            { value: 'egreso', label: 'Gasto (sale dinero)' },
-            { value: 'ingreso', label: 'Ingreso (entra dinero)' },
+            { value: 'egreso' as const, label: 'Gasto (sale dinero)' },
+            ...(conEntrenador ? [{ value: 'entrenador' as const, label: 'Pago a entrenador' }] : []),
+            { value: 'ingreso' as const, label: 'Ingreso (entra dinero)' },
           ]}
         />
       </div>
+      {tipo === 'entrenador' ? (
+        <PagoEntrenador onDone={() => (onDone?.(), onClose())} />
+      ) : (
       <div className="grid grid-cols-2 gap-4">
         <Field label="Categoría">
           <select className="input" value={f.categoria || categorias[0]} onChange={(e) => setF({ ...f, categoria: e.target.value })}>
@@ -179,7 +186,95 @@ export function MovimientoModal({ tipo: tipoInicial, onClose, endpoint = '/pos/m
         </Field>
         {comprobante?.startsWith('data:image') && <img src={comprobante} alt="Comprobante" className="col-span-2 max-h-48 rounded-xl object-contain" />}
       </div>
+      )}
     </Modal>
+  );
+}
+
+interface SaldoEntrenador {
+  id: string;
+  nombre: string;
+  moneda: Moneda;
+  acumuladoTexto: string;
+  llevado: number;
+  llevadoTexto: string;
+  disponible: number;
+  disponibleTexto: string;
+}
+
+/** La cajera le entrega dinero de su caja a un entrenador: sale de su cierre y se le descuenta de lo acumulado. */
+function PagoEntrenador({ onDone }: { onDone: () => void }) {
+  const qc = useQueryClient();
+  const { data: cat } = useCatalogo();
+  const { data: saldos } = useQuery({ queryKey: ['entrenadores-saldo'], queryFn: () => api<SaldoEntrenador[]>('/pos/entrenadores/saldo') });
+  const [id, setId] = useState('');
+  const [f, setF] = useState({ metodo: 'efectivo', moneda: 'COP' as Moneda, monto: '', nota: '' });
+  const e = saldos?.find((x) => x.id === id);
+  const metodos = (cat?.metodos ?? []).filter((m) => m.monedas.includes(f.moneda));
+  const m = useMutation({
+    mutationFn: () => api<{ entrenador: string; entregadoTexto: string; quedaTexto: string }>('/pos/entrenadores/pago', { body: { entrenadorId: id, metodo: f.metodo, moneda: f.moneda, monto: leerMonto(f.monto), nota: f.nota || null } }),
+    onSuccess: (r) => {
+      toast.success(`Le entregaste ${r.entregadoTexto} a ${r.entrenador}`, { description: `Sale de tu caja y se le descuenta. Le queda acumulado: ${r.quedaTexto}` });
+      ['turno', 'movimientos', 'finanzas', 'entrenadores-saldo', 'nomina'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
+      onDone();
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+  return (
+    <div className="space-y-4">
+      <p className="rounded-xl bg-white/[0.03] p-3 text-sm text-steel-300">
+        Cuando un entrenador pide su dinero (personalizados o su parte de las clases), regístralo aquí: <b>sale de tu caja</b> (cuenta en tu cierre) y <b>se le descuenta</b> de lo que tiene acumulado.
+      </p>
+      <Field label="Entrenador">
+        <select className="input" value={id} onChange={(ev) => setId(ev.target.value)}>
+          <option value="">Elige quién recibe el dinero…</option>
+          {(saldos ?? []).map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.nombre} — disponible {x.disponibleTexto}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {e && (
+        <div className="grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="rounded-xl border border-white/[0.06] p-2">
+            <p className="text-steel-500">Acumulado</p>
+            <p className="tnum font-bold text-white">{e.acumuladoTexto}</p>
+          </div>
+          <div className="rounded-xl border border-white/[0.06] p-2">
+            <p className="text-steel-500">Ya se llevó</p>
+            <p className="tnum font-bold text-amber-300">{e.llevadoTexto}</p>
+          </div>
+          <div className="rounded-xl border border-flame-500/30 bg-flame-500/[0.05] p-2">
+            <p className="text-steel-500">Puede pedir</p>
+            <p className="tnum font-bold text-flame-300">{e.disponible > 0 ? e.disponibleTexto : fmt(0, e.moneda)}</p>
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Moneda">
+          <Tabs value={f.moneda} onChange={(mo) => setF({ ...f, moneda: mo, metodo: (cat?.metodos ?? []).find((x) => x.monedas.includes(mo))?.codigo ?? 'efectivo' })} items={MONEDAS.map((x) => ({ value: x, label: INFO[x].simbolo }))} />
+        </Field>
+        <Field label="Cómo se lo diste">
+          <select className="input" value={f.metodo} onChange={(ev) => setF({ ...f, metodo: ev.target.value })}>
+            {metodos.map((x) => (
+              <option key={x.codigo} value={x.codigo}>
+                {x.nombre}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={`Cuánto le entregas (${INFO[f.moneda].simbolo})`}>
+          <input className="input tnum text-lg" inputMode="decimal" value={f.monto} onChange={(ev) => setF({ ...f, monto: ev.target.value })} placeholder="Ej. 50.000" />
+        </Field>
+        <Field label="Nota (opcional)">
+          <input className="input" maxLength={120} value={f.nota} onChange={(ev) => setF({ ...f, nota: ev.target.value })} placeholder="Ej. pidió parte de sus personalizados" />
+        </Field>
+      </div>
+      <button className="btn-primary w-full" disabled={!id || leerMonto(f.monto) <= 0 || m.isPending} onClick={() => m.mutate()}>
+        <HandCoins className="h-4 w-4" /> Entregar {leerMonto(f.monto) > 0 ? fmt(leerMonto(f.monto), f.moneda) : ''} {e ? `a ${e.nombre}` : ''}
+      </button>
+    </div>
   );
 }
 

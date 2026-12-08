@@ -48,6 +48,8 @@ export interface FilaNomina {
     retenidos: number;
     detalle: Array<{ id: number; cliente: string; clase: string; ticket: number | null; fecha: string; pct: number; leTocaTexto: string; enPago: number; retenido: boolean }>;
   };
+  /** Lo que ya se llevó desde la caja: se le descuenta */
+  adelantos?: { monto: number; montoTexto: string; cantidad: number; detalle: Array<{ id: number; fecha: string; montoTexto: string; entregadoTexto: string; metodo: string; cajera: string }> };
   total: number;
   totalTexto: string;
   pagos: Array<{ id: number; desde: string; hasta: string; totalTexto: string; creadoEn: string }>;
@@ -203,16 +205,23 @@ export function NominaEntrenadores() {
                       </span>
                     )}
                   </td>
-                  <td className="tnum text-right font-display font-extrabold text-white">{n.pagoTipo === 'ninguno' && n.personalizados.cantidad === 0 && !n.clasesCobradas?.cantidad ? '—' : n.totalTexto}</td>
+                  <td className="tnum text-right font-display font-extrabold text-white">
+                    {n.pagoTipo === 'ninguno' && n.personalizados.cantidad === 0 && !n.clasesCobradas?.cantidad && !n.adelantos?.cantidad ? '—' : n.totalTexto}
+                    {(n.adelantos?.cantidad ?? 0) > 0 && (
+                      <span className="block font-body text-[11px] font-bold text-amber-300" title="Lo que ya se llevó desde la caja: se descuenta">
+                        ya se llevó {n.adelantos!.montoTexto} de caja
+                      </span>
+                    )}
+                  </td>
                   <td className="text-right">
                     {n.pagos.length ? (
                       <span className="chip border-ok/30 bg-ok/10 text-ok" title={n.personalizados.cantidad ? 'Los personalizados cobrados después de ese pago entran en el próximo periodo' : undefined}>
                         <CheckCircle2 className="h-3.5 w-3.5" /> Pagado {n.pagos[0]!.totalTexto} · {fechaCorta(n.pagos[0]!.desde)} → {fechaCorta(n.pagos[0]!.hasta)}
                       </span>
                     ) : (
-                      n.total > 0 && (
+                      (n.total > 0 || (n.total === 0 && (n.adelantos?.cantidad ?? 0) > 0)) && (
                         <button className="btn-primary btn-sm" onClick={() => setPagar(n)}>
-                          <Banknote className="h-4 w-4" /> Pagar
+                          <Banknote className="h-4 w-4" /> {n.total > 0 ? 'Pagar' : 'Liquidar'}
                         </button>
                       )
                     )}
@@ -324,6 +333,24 @@ export function PagarModal({ fila, desde, hasta, onClose }: { fila: FilaNomina; 
           <p className="text-xs text-sky-300">
             {pz.retenidos} personalizado(s) por {pz.retenidoTexto} no entran todavía: el cliente aún debe ({pz.detalle.filter((d) => d.retenido).map((d) => d.cliente).join(', ')}).
           </p>
+        )}
+        {(fila.adelantos?.cantidad ?? 0) > 0 && (
+          <div>
+            <p className="flex justify-between font-bold text-amber-300">
+              <span>Ya se llevó desde la caja</span>
+              <span className="tnum">−{fila.adelantos!.montoTexto}</span>
+            </p>
+            <div className="mt-1.5 space-y-0.5 border-l border-amber-400/20 pl-3 text-xs text-steel-400">
+              {fila.adelantos!.detalle.map((d) => (
+                <p key={d.id} className="flex justify-between gap-3">
+                  <span>
+                    {fechaHora(d.fecha)} · {d.cajera} · {d.metodo}
+                  </span>
+                  <span className="tnum">{d.entregadoTexto}</span>
+                </p>
+              ))}
+            </div>
+          </div>
         )}
         {leerMonto(bonos) > 0 && (
           <p className="flex justify-between text-ok">
@@ -467,7 +494,7 @@ interface DetallePagos {
 function DetalleEntrenador({ fila, desde, hasta, onClose, onPagar }: { fila: FilaNomina; desde: string; hasta: string; onClose: () => void; onPagar: () => void }) {
   const { data, isLoading } = useQuery({ queryKey: ['pagos-detalle', fila.id, desde, hasta], queryFn: () => api<DetallePagos>('/entrenadores/pagos/detalle', { query: { entrenadorId: fila.id, desde, hasta } }) });
   const { data: hist } = useQuery({ queryKey: ['pagos-ent', fila.id], queryFn: () => api<PagoHist[]>('/entrenadores/pagos', { query: { entrenadorId: fila.id, desde: sumarDias(hoyISO(), -120) } }) });
-  const porPagar = fila.personalizados.monto + (fila.clasesCobradas?.monto ?? 0);
+  const porPagar = fila.personalizados.monto + (fila.clasesCobradas?.monto ?? 0) - (fila.adelantos?.monto ?? 0);
   const conClases = (data?.clases ?? []).filter((c) => c.precioTexto);
   return (
     <Drawer
@@ -475,7 +502,7 @@ function DetalleEntrenador({ fila, desde, hasta, onClose, onPagar }: { fila: Fil
       subtitle={`Del ${fecha(desde)} al ${fecha(hasta)}`}
       onClose={onClose}
       footer={
-        !fila.pagos.length && fila.total > 0 ? (
+        !fila.pagos.length && (fila.total > 0 || (fila.total === 0 && (fila.adelantos?.cantidad ?? 0) > 0)) ? (
           <button className="btn-primary" onClick={onPagar}>
             <Banknote className="h-4 w-4" /> Pagar {fila.totalTexto}
           </button>
@@ -500,6 +527,7 @@ function DetalleEntrenador({ fila, desde, hasta, onClose, onPagar }: { fila: Fil
         <div className="rounded-xl border border-flame-500/30 bg-flame-500/[0.05] p-3">
           <p className="label">Acumulado por pagar</p>
           <p className="tnum font-display text-xl font-extrabold text-flame-300">{fmt(porPagar, fila.moneda)}</p>
+          {(fila.adelantos?.cantidad ?? 0) > 0 && <p className="text-[11px] font-bold text-amber-300">ya se llevó {fila.adelantos!.montoTexto} de caja</p>}
           {fila.montoBase > 0 && <p className="text-[11px] text-steel-500">+ sueldo {fila.montoTexto}</p>}
         </div>
       </div>
