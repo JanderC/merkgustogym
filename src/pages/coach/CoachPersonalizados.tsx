@@ -29,9 +29,16 @@ export function PersonalizadosCoach() {
   const { data, isLoading } = useQuery({ queryKey: ['coach-personalizados'], queryFn: () => apiCoach<Respuesta>('/personalizados'), refetchInterval: 60_000 });
   const [verDetalle, setVerDetalle] = useState(false);
   if (isLoading || !data) return <Loading />;
-  // Solo los que pagaron: si un cliente no aparece, es que no se le ha pagado
+  // Solo los que pagaron: si un cliente no aparece, es que no se le ha pagado.
+  // Por semana: solo los que pagaron ESTA semana (de calendario). Por mes: mientras su mes esté vigente.
+  const lunes = lunesDeEstaSemana();
   const lista = data.filas
-    .filter((f) => PAGADOS.includes(f.estado) && f.ultimoPago)
+    .filter((f) => {
+      const u = f.ultimoPago;
+      if (!u || f.estado === 'debe' || f.estado === 'sin_pago') return false;
+      if (u.tipoDuracion === 'semanas') return (u.inicio ?? '') >= lunes || diaLocal(u.fecha) >= lunes;
+      return PAGADOS.includes(f.estado);
+    })
     .sort((a, b) => +new Date(b.ultimoPago!.fecha) - +new Date(a.ultimoPago!.fecha));
   const p = data.porCobrar;
   const listos = p.detalle.filter((d) => !d.retenido);
@@ -94,8 +101,9 @@ export function PersonalizadosCoach() {
                 <b className="tnum text-white">{f.ultimoPago!.precioTexto}</b> <span className="text-steel-400">el {diaPago(f.ultimoPago!.fecha)}</span>
               </p>
               <p className="text-[11px] text-steel-500">
-                {f.ultimoPago!.duracion}
-                {f.hasta && ` · hasta el ${fechaDia(f.hasta)}`}
+                {f.ultimoPago!.tipoDuracion === 'semanas' && f.ultimoPago!.inicio && f.ultimoPago!.fin
+                  ? `Semana del ${diaCorto(f.ultimoPago!.inicio)} al ${diaCorto(f.ultimoPago!.fin)}`
+                  : `${f.ultimoPago!.duracion}${f.hasta ? ` · hasta el ${fechaDia(f.hasta)}` : ''}`}
               </p>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-steel-600" />
@@ -108,6 +116,21 @@ export function PersonalizadosCoach() {
 }
 
 const PAGADOS = ['al_dia', 'vence', 'por_empezar'];
+
+/** Lunes de la semana actual (lunes a domingo), en la hora local. */
+function lunesDeEstaSemana() {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return diaLocal(d.toISOString(), d);
+}
+function diaLocal(ts: string, d = new Date(ts)) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+/** "lun 7 dic" */
+function diaCorto(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(y!, m! - 1, d!).toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short' });
+}
 
 /** Día en que pagó, en la hora local. */
 function diaPago(ts: string) {

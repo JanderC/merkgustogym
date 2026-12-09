@@ -944,15 +944,23 @@ function LineaPersonalizado({
   const actual = ficha?.personalizados?.find((p) => p.entrenadorId === l.entrenadorId);
   // Igual que en el servidor: si sigue vigente con el mismo entrenador, continúa desde su vencimiento
   const sigue = !!actual?.hasta && actual.hasta >= hoyISO() && actual.estado !== 'vencido';
-  const inicio = sigue ? sumarDias(actual!.hasta!, 1) : hoyISO();
-  const fin = finPlan({ tipoDuracion: l.periodo!, cantidad: l.cantidad }, inicio, sigue ? actual!.hasta : null);
+  let inicio = sigue ? sumarDias(actual!.hasta!, 1) : hoyISO();
+  let fin: string;
+  if (l.periodo === 'semanas') {
+    // Igual que en el servidor: la semana del entrenador es de lunes a viernes (sábado y domingo pasan a la siguiente)
+    const dow = new Date(`${inicio}T12:00:00Z`).getUTCDay();
+    inicio = dow === 0 ? sumarDias(inicio, 1) : dow === 6 ? sumarDias(inicio, 2) : sumarDias(inicio, 1 - dow);
+    fin = sumarDias(inicio, 4 + 7 * (l.cantidad - 1));
+  } else {
+    fin = finPlan({ tipoDuracion: l.periodo!, cantidad: l.cantidad }, inicio, sigue ? actual!.hasta : null);
+  }
   const otro = ficha?.entrenadorId && ficha.entrenadorId !== l.entrenadorId ? ficha.personalizados?.find((x) => x.entrenadorId === ficha.entrenadorId)?.entrenador : null;
   const tarifas = ent.tarifas?.length ? ent.tarifas : [{ periodo: 'meses' as const, precio: ent.mensual, nombre: null, principal: true }, ...(ent.semanal ? [{ periodo: 'semanas' as const, precio: ent.semanal, nombre: null, principal: true }] : [])];
   const enLista = tarifas.some((t) => t.periodo === l.periodo && t.precio === l.precio);
   return (
     <div className="ml-8 mt-1 space-y-1.5">
       <p className="text-xs font-bold text-flame-300">
-        {sigue ? `Sigue desde el ${fecha(inicio)} · ` : 'Desde hoy · '}vence el {fechaDia(fin)}
+        {l.periodo === 'semanas' ? `Semana del ${fechaDia(inicio)} al ${fechaDia(fin)}` : <>{sigue ? `Sigue desde el ${fecha(inicio)} · ` : 'Desde hoy · '}vence el {fechaDia(fin)}</>}
         {l.cantidad > 1 && <span className="font-normal text-steel-400"> · {l.cantidad} {l.periodo === 'meses' ? 'meses' : 'semanas'}</span>}
       </p>
       {/* Los precios del entrenador: se elige uno */}

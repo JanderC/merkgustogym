@@ -9,7 +9,7 @@ export interface PersonalizadoCoach {
   hasta: string | null;
   diasRestantes: number;
   deudaTexto: string | null;
-  ultimoPago: { fecha: string; duracion: string; precioTexto: string } | null;
+  ultimoPago: { fecha: string; duracion: string; precioTexto: string; tipoDuracion?: string; inicio?: string; fin?: string } | null;
   /** En qué semana va de lo que tiene pagado */
   semana?: { semana: number; de: number } | null;
 }
