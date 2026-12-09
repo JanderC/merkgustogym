@@ -9,7 +9,6 @@ import {
   Award,
   CalendarDays,
   CalendarPlus,
-  ChevronRight,
   ClipboardCopy,
   Dumbbell,
   Flame,
@@ -106,7 +105,7 @@ export function ClientesCoach() {
       ) : (
         <div className="mt-4 grid gap-2 md:grid-cols-2">
           {lista.map((c) => (
-            <Link key={c.id} to={`/coach/clientes/${c.id}`} className="card card-hover flex items-center gap-3 p-3.5">
+            <div key={c.id} className="card flex items-center gap-3 p-3.5">
               <Avatar socioId={c.id} nombre={`${c.nombre} ${c.apellido}`} tieneFoto={c.tieneFoto} size={46} token={sesionCoach.token} ring={c.vigente ? (c.diasRestantes <= 5 ? 'flame' : 'ok') : 'bad'} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold text-steel-100">
@@ -116,8 +115,8 @@ export function ClientesCoach() {
                   {c.vigente ? `${c.diasRestantes} día(s) · ${c.plan}` : 'Sin plan vigente'}
                   {c.rutina && ` · ${c.rutina}`}
                 </p>
-                {c.vigente && <PagoSemana etiqueta="Plan" pagoEl={c.pagoEl} semana={c.semana} className="mt-0.5" />}
-                {c.personalizado && c.personalizado.estado !== 'vencido' && <PagoSemana etiqueta="Personalizado" pagoEl={c.personalizado.ultimoPago?.fecha} semana={c.personalizado.semana} />}
+                {c.vigente && <PagoSemana etiqueta="Plan" pagoEl={c.pagoEl} monto={c.pagoTexto} semana={c.semana} className="mt-0.5" />}
+                {c.personalizado && c.personalizado.estado !== 'vencido' && <PagoSemana etiqueta="Personalizado" pagoEl={c.personalizado.ultimoPago?.fecha} monto={c.personalizado.ultimoPago?.precioTexto} semana={c.personalizado.semana} />}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {c.personalizado && <EstadoPz estado={c.personalizado.estado} texto={`Personalizado: ${c.personalizado.texto}`} />}
                   {c.entrenosSemana > 0 && (
@@ -133,8 +132,7 @@ export function ClientesCoach() {
                     ))}
                 </div>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-steel-600" />
-            </Link>
+            </div>
           ))}
           {!lista.length && <p className="text-sm text-steel-500">Ningún cliente con ese filtro.</p>}
         </div>

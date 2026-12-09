@@ -3,7 +3,7 @@
  * y lo que me toca en mi próximo pago. Si un cliente no aparece, es que no ha pagado.
  */
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Award, ChevronRight, Wallet } from 'lucide-react';
+import { ArrowLeft, Award, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Titulo } from '../../components/app/AppUI';
@@ -93,7 +93,7 @@ export function PersonalizadosCoach() {
       <h3 className="mt-6 text-xs font-bold uppercase tracking-wider text-steel-500">Clientes que pagaron</h3>
       <div className="mt-2 grid gap-2 md:grid-cols-2">
         {lista.map((f) => (
-          <Link key={f.socioId} to={`/coach/clientes/${f.socioId}`} className="card flex items-center gap-3 p-3.5">
+          <div key={f.socioId} className="card flex items-center gap-3 p-3.5">
             <Avatar socioId={f.socioId} nombre={f.nombre} tieneFoto={f.tieneFoto} size={44} token={sesionCoach.token} />
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold text-steel-100">{f.nombre}</p>
@@ -106,8 +106,7 @@ export function PersonalizadosCoach() {
                   : `${f.ultimoPago!.duracion}${f.hasta ? ` · hasta el ${fechaDia(f.hasta)}` : ''}`}
               </p>
             </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-steel-600" />
-          </Link>
+          </div>
         ))}
         {!lista.length && <p className="text-sm text-steel-500">Todavía no tienes clientes con el personalizado pagado.</p>}
       </div>

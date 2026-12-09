@@ -10,7 +10,7 @@ import { AppShell, ChipAlerta, Seccion, Titulo, useManifiesto, type ItemNav } fr
 import { Avatar, cx, Field, Loading } from '../../components/ui';
 import { apiCoach, sesionCoach } from '../../lib/api';
 import { ClasesCoach, ClaseDrawer, Plantillas } from './CoachClases';
-import { ClienteDetalle, ClientesCoach } from './CoachClientes';
+import { ClientesCoach } from './CoachClientes';
 import { PersonalizadosCoach } from './CoachPersonalizados';
 import { diaCorto, type Alerta, type ClaseCoach } from './tipos';
 
@@ -48,7 +48,8 @@ export default function CoachApp() {
       <Routes>
         <Route index element={<Inicio />} />
         <Route path="clientes" element={<ClientesCoach />} />
-        <Route path="clientes/:id" element={<ClienteDetalle />} />
+        {/* El entrenador no entra al detalle del cliente */}
+        <Route path="clientes/:id" element={<Navigate to="/coach/clientes" replace />} />
         <Route path="personalizados" element={<PersonalizadosCoach />} />
         <Route path="clases" element={<ClasesCoach />} />
         <Route path="rutinas" element={<Plantillas />} />
@@ -152,7 +153,7 @@ function Inicio() {
           ) : (
             <div className="space-y-1">
               {data.alertas.map((a) => (
-                <Link key={a.id} to={`/coach/clientes/${a.id}`} className="flex items-center gap-3 rounded-xl p-2 transition hover:bg-white/[0.04]">
+                <div key={a.id} className="flex items-center gap-3 rounded-xl p-2">
                   <Avatar socioId={a.id} nombre={a.nombre} tieneFoto={a.tieneFoto} size={38} token={sesionCoach.token} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-steel-100">{a.nombre}</span>
@@ -162,8 +163,7 @@ function Inicio() {
                       ))}
                     </span>
                   </span>
-                  <ChevronRight className="h-4 w-4 text-steel-600" />
-                </Link>
+                </div>
               ))}
             </div>
           )}

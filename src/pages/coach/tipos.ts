@@ -57,6 +57,7 @@ export interface ClienteCoach {
   congelada: boolean;
   /** Mensualidad: cuándo pagó la última y en qué semana va */
   pagoEl?: string | null;
+  pagoTexto?: string | null;
   semana?: { semana: number; de: number } | null;
   ultimaEntrada: string | null;
   diasSinVenir: number | null;

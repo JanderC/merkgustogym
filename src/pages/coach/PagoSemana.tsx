@@ -9,13 +9,17 @@ const diaMes = (iso: string) => {
   return d.toLocaleDateString('es-VE', { day: 'numeric', month: 'short' }).replace('.', '');
 };
 
-export function PagoSemana({ etiqueta, pagoEl, semana, className }: { etiqueta?: string; pagoEl?: string | null; semana?: Semana; className?: string }) {
+export function PagoSemana({ etiqueta, pagoEl, semana, className, monto }: { etiqueta?: string; pagoEl?: string | null; semana?: Semana; className?: string; monto?: string | null }) {
   if (!pagoEl && !semana) return null;
   return (
     <p className={cx('flex flex-wrap items-center gap-1.5 text-[11px] text-steel-400', className)}>
       <CalendarCheck className="h-3 w-3 text-steel-500" />
       {etiqueta && <span className="font-bold text-steel-300">{etiqueta}:</span>}
-      {pagoEl && <span>pagó el {diaMes(pagoEl)}</span>}
+      {pagoEl && (
+        <span>
+          pagó {monto && <b className="tnum text-white">{monto}</b>} el {diaMes(pagoEl)}
+        </span>
+      )}
       {semana && (
         <span className={cx('rounded-full px-1.5 py-px font-bold', semana.semana >= semana.de ? 'bg-warn/15 text-warn' : 'bg-flame-500/10 text-flame-300')}>
           semana {semana.semana} de {semana.de}
