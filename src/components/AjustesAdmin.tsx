@@ -227,7 +227,7 @@ export function EditarPersonalizadoModal({ p, onClose, onDone }: { p: Personaliz
         </button>
       }
     >
-      <AvisoSinCaja>Solo cambian las fechas del último periodo. Lo cobrado y lo que le toca al entrenador quedan igual. Queda en la auditoría.</AvisoSinCaja>
+      <AvisoSinCaja>Solo cambian las fechas de este periodo. Lo cobrado y lo que le toca al entrenador quedan igual. Queda en la auditoría.</AvisoSinCaja>
       <div className="grid gap-4">
         <Fechas inicio={inicio} fin={fin} setInicio={setInicio} setFin={setFin} />
         <Field label="Motivo del cambio">

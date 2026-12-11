@@ -397,27 +397,41 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
           <>
             <div className="mt-2 space-y-2">
               {s.personalizados!.map((p) => (
-                <div key={p.entrenadorId} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+                <div key={p.entrenadorId} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-3">
                   <Award className="h-5 w-5 text-flame-400" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-steel-100">Con {p.entrenador}</p>
                     <p className="text-xs text-steel-500">
                       {p.estadoTexto}
-                      {p.hasta && ` · pagado hasta ${fecha(p.hasta)}`}
-                      {p.sinCobro && ' · registrado sin cobro'}
                     </p>
                   </div>
                   <EstadoPz estado={p.estado} />
-                  {gestion && p.ultimo && (
-                    <button className="btn-ghost btn-sm" onClick={() => setEditPz(p)} title="Cambiar fechas (no pasa por caja)">
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  )}
                   {p.estado !== 'debe' && (
                     <Link to={`/mostrador?cliente=${s.id}&personalizado=${p.entrenadorId}`} className="btn-ghost btn-sm">
                       Renovar
                     </Link>
                   )}
+                  </div>
+                  {/* Cada personalizado con su inicio y su vencimiento, como las membresías */}
+                  <div className="mt-3 space-y-2 border-t border-white/[0.06] pt-3">
+                    {(p.periodos ?? []).map((x) => (
+                      <div key={x.id} className="flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm text-steel-200">
+                            Inicio <b className="text-white">{fecha(x.fechaInicio)}</b> → Vence <b className="text-white">{fecha(x.fechaFin)}</b>
+                          </p>
+                          <p className="text-xs text-steel-500">{x.sinCobro ? 'Registrado sin cobro' : `${x.duracion} · pagó el ${fechaHora(x.fecha)}${x.ticket ? ` · ticket #${x.ticket}` : ''}`}</p>
+                        </div>
+                        {x.precioTexto && !x.sinCobro && <span className="tnum text-sm text-steel-400">{x.precioTexto}</span>}
+                        {gestion && (
+                          <button className="btn-ghost btn-sm" onClick={() => setEditPz({ ...p, sinCobro: x.sinCobro, ultimo: { id: x.id, fechaInicio: x.fechaInicio, fechaFin: x.fechaFin } })} title="Cambiar fechas (no pasa por caja)">
+                            <Pencil className="h-4 w-4" /> Editar
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>

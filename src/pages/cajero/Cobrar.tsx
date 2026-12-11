@@ -13,7 +13,7 @@ import { PanelPago, Precio, type PagoPayload } from '../../components/PanelPago'
 import { SocioPicker } from '../../components/socios';
 import { Avatar, cx, Empty, Loading, Modal, Tabs } from '../../components/ui';
 import { api } from '../../lib/api';
-import { duracion, fecha, fechaDia, finPlan, hoyISO, sumarDias } from '../../lib/format';
+import { duracion, fecha, fechaDia, finPlan, hoyISO, periodoPersonalizado, sumarDias } from '../../lib/format';
 import { MovimientoModal } from './MiTurno';
 import { useCatalogo, useTurno } from '../../lib/hooks';
 import { fmt, leerMonto, type Moneda } from '../../lib/monedas';
@@ -944,16 +944,7 @@ function LineaPersonalizado({
   const actual = ficha?.personalizados?.find((p) => p.entrenadorId === l.entrenadorId);
   // Igual que en el servidor: si sigue vigente con el mismo entrenador, continúa desde su vencimiento
   const sigue = !!actual?.hasta && actual.hasta >= hoyISO() && actual.estado !== 'vencido';
-  let inicio = sigue ? sumarDias(actual!.hasta!, 1) : hoyISO();
-  let fin: string;
-  if (l.periodo === 'semanas') {
-    // Igual que en el servidor: la semana del entrenador es de lunes a viernes (sábado y domingo pasan a la siguiente)
-    const dow = new Date(`${inicio}T12:00:00Z`).getUTCDay();
-    inicio = dow === 0 ? sumarDias(inicio, 1) : dow === 6 ? sumarDias(inicio, 2) : sumarDias(inicio, 1 - dow);
-    fin = sumarDias(inicio, 4 + 7 * (l.cantidad - 1));
-  } else {
-    fin = finPlan({ tipoDuracion: l.periodo!, cantidad: l.cantidad }, inicio, sigue ? actual!.hasta : null);
-  }
+  const { inicio, fin } = periodoPersonalizado({ tipoDuracion: l.periodo!, cantidad: l.cantidad }, sigue ? sumarDias(actual!.hasta!, 1) : hoyISO(), sigue ? actual!.hasta : null);
   const otro = ficha?.entrenadorId && ficha.entrenadorId !== l.entrenadorId ? ficha.personalizados?.find((x) => x.entrenadorId === ficha.entrenadorId)?.entrenador : null;
   const tarifas = ent.tarifas?.length ? ent.tarifas : [{ periodo: 'meses' as const, precio: ent.mensual, nombre: null, principal: true }, ...(ent.semanal ? [{ periodo: 'semanas' as const, precio: ent.semanal, nombre: null, principal: true }] : [])];
   const enLista = tarifas.some((t) => t.periodo === l.periodo && t.precio === l.precio);

@@ -10,7 +10,7 @@ import { ArrowLeft, ArrowRight, Award, Camera, CheckCircle2, Loader2, Power, Sca
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
-import { fecha, fechaDia, finPlan, hoyISO, sumarDias } from '../lib/format';
+import { fecha, fechaDia, finPlan, hoyISO, periodoPersonalizado, sumarDias } from '../lib/format';
 import { fmt, type Moneda } from '../lib/monedas';
 import { useCatalogo, useTurno } from '../lib/hooks';
 import type { EntrenadorPersonalizado, Plan, SocioDetalle } from '../lib/types';
@@ -24,6 +24,7 @@ const PASOS = ['Datos', 'Plan', 'Rostro', 'Cobro'] as const;
 
 type Pz = { ent: EntrenadorPersonalizado; periodo: 'meses' | 'semanas'; cantidad: number };
 const precioPz = (p: Pz) => (p.periodo === 'meses' ? p.ent.mensual : (p.ent.semanal ?? p.ent.mensual)) * p.cantidad;
+const rangoPz = (p: Pz) => periodoPersonalizado({ tipoDuracion: p.periodo, cantidad: p.cantidad }, hoyISO());
 
 interface Datos {
   nombre: string;
@@ -377,7 +378,7 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
                     </button>
                   </div>
                   <span className="text-sm text-steel-300">
-                    {fmt(precioPz(pz), pz.ent.moneda)} · vence el <b className="text-flame-300">{fechaDia(finPlan({ tipoDuracion: pz.periodo, cantidad: pz.cantidad }, hoyISO()))}</b>
+                    {fmt(precioPz(pz), pz.ent.moneda)} · del {fechaDia(rangoPz(pz).inicio)} al <b className="text-flame-300">{fechaDia(rangoPz(pz).fin)}</b>
                   </span>
                 </div>
               )}
@@ -436,7 +437,7 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
                 <p className="flex items-center gap-2 font-bold text-steel-100">
                   <Award className="h-4 w-4 text-flame-400" /> Personalizado: {fmt(precioPz(pz), pz.ent.moneda)}
                 </p>
-                <p className="mt-1 font-bold text-flame-300">Desde hoy · vence el {fechaDia(finPlan({ tipoDuracion: pz.periodo, cantidad: pz.cantidad }, hoyISO()))}</p>
+                <p className="mt-1 font-bold text-flame-300">Del {fechaDia(rangoPz(pz).inicio)} al {fechaDia(rangoPz(pz).fin)}</p>
               </div>
             )}
             <div className="rounded-2xl border border-white/[0.06] p-4">

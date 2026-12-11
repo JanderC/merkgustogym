@@ -104,6 +104,8 @@ export interface PersonalizadoSocio {
   /** En qué semana va de lo pagado */
   semana?: { semana: number; de: number } | null;
   pagoEl?: string | null;
+  /** Cada personalizado que ha pagado, con su inicio y vencimiento (el más reciente primero) */
+  periodos?: Array<{ id: number; fecha: string; precioTexto?: string; duracion: string; fechaInicio: string; fechaFin: string; ticket: number | null; sinCobro: boolean }>;
 }
 
 /** Entrenador que se puede cobrar como personalizado en caja. */

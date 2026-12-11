@@ -47,6 +47,17 @@ export function finPlan(p: { tipoDuracion: 'dias' | 'semanas' | 'meses' | 'anios
   return sumarDias(inicio, p.cantidad - 1);
 }
 
+/**
+ * Periodo de un personalizado (igual que en el servidor). Por semana es la semana del entrenador:
+ * de lunes a viernes; sábado y domingo pasan a la siguiente.
+ */
+export function periodoPersonalizado(p: { tipoDuracion: 'semanas' | 'meses'; cantidad: number }, desde: string, ancla?: string | null) {
+  if (p.tipoDuracion !== 'semanas') return { inicio: desde, fin: finPlan(p, desde, ancla) };
+  const dow = new Date(`${desde}T12:00:00Z`).getUTCDay();
+  const inicio = sumarDias(desde, dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow);
+  return { inicio, fin: sumarDias(inicio, 4 + 7 * (p.cantidad - 1)) };
+}
+
 export const fechaCorta = (iso: string) => {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return new Date(y!, m! - 1, d!).toLocaleDateString('es-VE', { day: 'numeric', month: 'short' });
