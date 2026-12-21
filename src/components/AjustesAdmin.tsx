@@ -12,9 +12,9 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fecha, finPlan, hoyISO, sumarDias } from '../lib/format';
+import { fecha, finPlan, hoyISO, periodoPersonalizado, sumarDias } from '../lib/format';
 import { useCatalogo } from '../lib/hooks';
-import { fmt } from '../lib/monedas';
+import { fmt, leerMonto, type Moneda } from '../lib/monedas';
 import type { MembresiaCliente, PersonalizadoSocio, Plan, SocioLista } from '../lib/types';
 import { EntrenadorAvatar } from './entrenadores';
 import { SocioPicker } from './socios';
@@ -232,6 +232,87 @@ export function EditarPersonalizadoModal({ p, onClose, onDone }: { p: Personaliz
         <Fechas inicio={inicio} fin={fin} setInicio={setInicio} setFin={setFin} />
         <Field label="Motivo del cambio">
           <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. empezó una semana después" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+// ═════════════ Corregir el cobro de un personalizado ═════════════
+
+type PeriodoPz = NonNullable<PersonalizadoSocio['periodos']>[number];
+
+/** La cajera marcó "mes" y pagaron la semana (o al revés): corrige el ticket, el cierre y lo del entrenador. */
+export function CorregirCobroPzModal({ p, x, onClose, onDone }: { p: PersonalizadoSocio; x: PeriodoPz; onClose: () => void; onDone: () => void }) {
+  const moneda = (x.moneda ?? 'COP') as Moneda;
+  const [periodo, setPeriodo] = useState<'semanas' | 'meses'>(x.tipoDuracion === 'meses' ? 'semanas' : 'meses');
+  const [cantidad, setCantidad] = useState(1);
+  const [precio, setPrecio] = useState('');
+  const sugerido = periodoPersonalizado({ tipoDuracion: periodo, cantidad }, x.fechaInicio.slice(0, 10));
+  const [fechas, setFechas] = useState<{ inicio: string; fin: string } | null>(null);
+  const inicio = fechas?.inicio ?? sugerido.inicio;
+  const fin = fechas?.fin ?? sugerido.fin;
+  const [motivo, setMotivo] = useState('');
+  const monto = leerMonto(precio);
+  const g = useMutation({
+    mutationFn: () => api<{ ticket: number; diferenciaTexto: string; diferencia: number }>(`/personalizados/${x.id}/cobro`, { method: 'PUT', body: { periodo, cantidad, precio: monto, fechaInicio: inicio, fechaFin: fin, motivo } }),
+    onSuccess: (r) => {
+      toast.success(`Ticket #${r.ticket} corregido`, { description: `${r.diferencia < 0 ? 'Se descontaron' : 'Se sumaron'} ${r.diferenciaTexto.replace('-', '')} del cierre de caja y de lo que le toca al entrenador.` });
+      onDone();
+      onClose();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Modal
+      title={`Corregir cobro · ${p.entrenador}`}
+      size="sm"
+      onClose={onClose}
+      footer={
+        <button className="btn-primary" disabled={x.liquidado || monto <= 0 || fin < inicio || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
+          <Check className="h-4 w-4" /> Guardar corrección
+        </button>
+      }
+    >
+      <div className="mb-4 rounded-xl bg-white/[0.03] p-3 text-sm text-steel-300">
+        Se cobró: <b className="text-white">{x.duracion}</b>
+        {x.precio !== undefined && <> por <b className="text-white">{fmt(x.precio, moneda)}</b></>}
+        {x.ticket && <> · ticket #{x.ticket}</>}
+      </div>
+      {x.liquidado ? (
+        <p className="rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-warn">
+          Este personalizado ya se le pagó al entrenador. Anula primero esa liquidación en <b>Pagos</b>, corrige el cobro aquí y vuelve a liquidar.
+        </p>
+      ) : (
+        <AvisoSinCaja>Cambia el ticket: el cierre de caja de ese día y lo que le toca al entrenador quedan con lo que de verdad se cobró. Queda en la auditoría.</AvisoSinCaja>
+      )}
+      <div className="grid gap-4">
+        <Field label="Lo que realmente pagó">
+          <Tabs
+            value={periodo}
+            onChange={(v) => (setPeriodo(v), setFechas(null))}
+            items={[
+              { value: 'semanas' as const, label: 'Por semana' },
+              { value: 'meses' as const, label: 'Por mes' },
+            ]}
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={periodo === 'semanas' ? 'Semanas' : 'Meses'}>
+            <input className="input tnum" type="number" min={1} max={24} value={cantidad} onChange={(e) => (setCantidad(Math.max(1, Math.min(24, Number(e.target.value) || 1))), setFechas(null))} />
+          </Field>
+          <Field label={`Monto que pagó (${moneda})`}>
+            <input className="input tnum" inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Ej. 25.000" />
+          </Field>
+        </div>
+        <Fechas inicio={inicio} fin={fin} setInicio={(v) => setFechas({ inicio: v, fin })} setFin={(v) => setFechas({ inicio, fin: v })} />
+        {monto > 0 && x.precio !== undefined && monto !== x.precio && (
+          <p className="text-sm text-steel-300">
+            {monto < x.precio ? 'Se descuentan' : 'Se suman'} <b className="text-white">{fmt(Math.abs(monto - x.precio), moneda)}</b> del cierre de caja de ese día.
+          </p>
+        )}
+        <Field label="Motivo del cambio">
+          <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. pagó la semana y se marcó el mes" />
         </Field>
       </div>
     </Modal>
