@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { AppShell, ChipAlerta, Seccion, Titulo, useManifiesto, type ItemNav } from '../../components/app/AppUI';
 import { Avatar, cx, Field, Loading } from '../../components/ui';
 import { apiCoach, sesionCoach } from '../../lib/api';
+import { AvisosCampana, type Aviso } from '../../components/Avisos';
 import { ClasesCoach, ClaseDrawer, Plantillas } from './CoachClases';
 import { ClientesCoach } from './CoachClientes';
 import { PersonalizadosCoach } from './CoachPersonalizados';
@@ -77,8 +78,13 @@ function Inicio() {
   const h = new Date().getHours();
   return (
     <div className="animate-rise">
-      <p className="text-sm text-steel-400">{h < 12 ? 'Buenos días,' : h < 19 ? 'Buenas tardes,' : 'Buenas noches,'}</p>
-      <h1 className="mb-5 font-wide text-3xl text-white">{s.nombre.split(' ')[0]} 🔥</h1>
+      <div className="flex items-start gap-3">
+        <div className="flex-1">
+          <p className="text-sm text-steel-400">{h < 12 ? 'Buenos días,' : h < 19 ? 'Buenas tardes,' : 'Buenas noches,'}</p>
+          <h1 className="mb-5 font-wide text-3xl text-white">{s.nombre.split(' ')[0]} 🔥</h1>
+        </div>
+        <AvisosCampana clave={`coach.${s.id ?? s.nombre}`} cargar={() => apiCoach<Aviso[]>('/avisos')} ocultarQuien />
+      </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Cifra valor={c.total} etiqueta="clientes" to="/coach/clientes" />

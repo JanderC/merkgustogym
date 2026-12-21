@@ -5,6 +5,8 @@ import { useAuth } from '../lib/auth';
 import { duracion } from '../lib/format';
 import { useIntegraciones, useTurno } from '../lib/hooks';
 import { TasaWidget } from './TasaWidget';
+import { AvisosCampana, type Aviso } from './Avisos';
+import { api } from '../lib/api';
 import { cx } from './ui';
 
 function CuentaMenu({ compact }: { compact?: boolean }) {
@@ -232,6 +234,7 @@ export function PanelLayout() {
           </p>
           <div className="ml-auto flex items-center gap-3">
             <TasaWidget />
+            <AvisosCampana clave="admin" cargar={() => api<Aviso[]>('/avisos')} />
             <CuentaMenu />
           </div>
         </header>
