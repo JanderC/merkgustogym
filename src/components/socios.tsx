@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, CalendarPlus, Gift, HandCoins, Pencil, Receipt, RefreshCw, Search, Snowflake, UserPlus, UserX, UserCheck } from 'lucide-react';
+import { Award, CalendarPlus, Gift, HandCoins, Pencil, Receipt, RefreshCw, Search, Snowflake, UserPlus, UserX, UserCheck, UserCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -9,7 +9,7 @@ import { fecha, fechaHora, hace, hoyISO, money } from '../lib/format';
 import { useCatalogo } from '../lib/hooks';
 import { fmt } from '../lib/monedas';
 import type { MembresiaCliente, PersonalizadoSocio, SocioDetalle, SocioLista } from '../lib/types';
-import { AsignarPersonalizadoModal, CorregirCobroPzModal, EditarMembresiaModal, EditarPersonalizadoModal } from './AjustesAdmin';
+import { AsignarPersonalizadoModal, CambiarEntrenadorPzModal, CorregirCobroPzModal, EditarMembresiaModal, EditarPersonalizadoModal } from './AjustesAdmin';
 import { DatosRapidos, datosOk, EstadoLector } from './ClienteNuevo';
 import { EstadoPz } from '../pages/cajero/Personalizados';
 import { FotoCaptura } from './FotoCaptura';
@@ -238,6 +238,7 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
   const [editMem, setEditMem] = useState<MembresiaCliente | null>(null);
   const [editPz, setEditPz] = useState<PersonalizadoSocio | null>(null);
   const [cobroPz, setCobroPz] = useState<{ p: PersonalizadoSocio; x: NonNullable<PersonalizadoSocio['periodos']>[number] } | null>(null);
+  const [entPz, setEntPz] = useState<{ p: PersonalizadoSocio; x: NonNullable<PersonalizadoSocio['periodos']>[number] } | null>(null);
   const [asignarPz, setAsignarPz] = useState(false);
   const { data: s, isLoading } = useQuery({
     queryKey: ['socio', socioId],
@@ -431,6 +432,11 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
                           </button>
                         )}
                         {gestion && (
+                          <button className="btn-ghost btn-sm" onClick={() => setEntPz({ p, x })} title="La cajera eligió el entrenador que no era">
+                            <UserCog className="h-4 w-4" /> Entrenador
+                          </button>
+                        )}
+                        {gestion && (
                           <button className="btn-ghost btn-sm" onClick={() => setEditPz({ ...p, sinCobro: x.sinCobro, ultimo: { id: x.id, fechaInicio: x.fechaInicio, fechaFin: x.fechaFin } })} title="Cambiar fechas (no pasa por caja)">
                             <Pencil className="h-4 w-4" /> Editar
                           </button>
@@ -484,6 +490,7 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
       {editar && <SocioForm socio={s} onClose={() => setEditar(false)} />}
       {editMem && <EditarMembresiaModal socioId={s.id} m={editMem} otras={s.membresias} onClose={() => setEditMem(null)} onDone={refrescar} />}
       {editPz && <EditarPersonalizadoModal p={editPz} onClose={() => setEditPz(null)} onDone={refrescar} />}
+      {entPz && <CambiarEntrenadorPzModal p={entPz.p} x={entPz.x} onClose={() => setEntPz(null)} onDone={refrescar} />}
       {cobroPz && <CorregirCobroPzModal p={cobroPz.p} x={cobroPz.x} onClose={() => setCobroPz(null)} onDone={refrescar} />}
       {asignarPz && <AsignarPersonalizadoModal socioInicial={{ id: s.id, nombre, tieneFoto: !!s.foto, codigo: s.codigo }} onClose={() => setAsignarPz(false)} />}
       {cortesia && <CortesiaModal socioId={s.id} nombre={s.nombre} onClose={() => setCortesia(false)} onDone={refrescar} />}

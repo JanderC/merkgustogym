@@ -319,6 +319,67 @@ export function CorregirCobroPzModal({ p, x, onClose, onDone }: { p: Personaliza
   );
 }
 
+/** Cambiar el entrenador de un personalizado (la cajera eligió el que no era). */
+export function CambiarEntrenadorPzModal({ p, x, onClose, onDone }: { p: PersonalizadoSocio; x: PeriodoPz; onClose: () => void; onDone: () => void }) {
+  const { data: cat } = useCatalogo();
+  const entrenadores = (cat?.entrenadores ?? []).filter((e) => e.id !== p.entrenadorId);
+  const [ent, setEnt] = useState<string | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const g = useMutation({
+    mutationFn: () => api<{ entrenador: string; anterior: string }>(`/personalizados/${x.id}/entrenador`, { method: 'PUT', body: { entrenadorId: ent, motivo } }),
+    onSuccess: (r) => {
+      toast.success(`Ahora es de ${r.entrenador}`, { description: `Se quitó de la lista de ${r.anterior} y lo que le toca pasa a ${r.entrenador}.` });
+      onDone();
+      onClose();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Modal
+      title={`Cambiar entrenador · ${p.entrenador}`}
+      size="sm"
+      onClose={onClose}
+      footer={
+        <button className="btn-primary" disabled={x.liquidado || !ent || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
+          <Check className="h-4 w-4" /> Pasarlo
+        </button>
+      }
+    >
+      <div className="mb-4 rounded-xl bg-white/[0.03] p-3 text-sm text-steel-300">
+        {x.duracion} · {fecha(x.fechaInicio)} → {fecha(x.fechaFin)}
+        {x.ticket && <> · ticket #{x.ticket}</>}
+      </div>
+      {x.liquidado ? (
+        <p className="rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-warn">
+          Este personalizado ya se le pagó a {p.entrenador}. Anula primero esa liquidación en <b>Pagos</b>, cámbialo aquí y vuelve a liquidar.
+        </p>
+      ) : (
+        <AvisoSinCaja>El cobro no cambia. Sale de la lista de {p.entrenador} y lo que le toca pasa al entrenador que elijas. Queda en la auditoría y en los avisos.</AvisoSinCaja>
+      )}
+      <div className="grid gap-4">
+        <Field label="¿De quién es?">
+          <div className="grid gap-2">
+            {entrenadores.map((e) => (
+              <button
+                key={e.id}
+                data-testid="pz-entrenador"
+                onClick={() => setEnt(e.id)}
+                className={cx('flex items-center gap-3 rounded-2xl border p-2.5 text-left transition', ent === e.id ? 'border-flame-500/60 bg-flame-500/[0.08] ring-2 ring-flame-500/25' : 'border-white/[0.07] hover:border-white/15')}
+              >
+                <EntrenadorAvatar e={e} size={32} />
+                <span className="truncate font-bold text-steel-100">{e.nombre}</span>
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Motivo del cambio">
+          <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. la cajera eligió otro entrenador" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
 // ═════════════ Asignar personalizado ═════════════
 
 type Modo = 'cobrar' | 'sin_cobro';
