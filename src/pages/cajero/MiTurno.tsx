@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownCircle, ArrowUpCircle, EyeOff, HandCoins, ImageUp, Lock, ShieldCheck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { debeCerrar } from '../../components/CerrarCajaAviso';
 import { toast } from 'sonner';
 import { DevolucionModal } from '../../components/Devolucion';
 import { Field, Loading, Modal, PageHeader, Tabs } from '../../components/ui';
-import { api } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { duracion, fechaHora, hora } from '../../lib/format';
 import { useCatalogo, useTurno } from '../../lib/hooks';
 import type { SobrePz } from '../../lib/types';
@@ -13,7 +15,8 @@ import { AbrirTurno } from './Cobrar';
 
 export default function MiTurno() {
   const { data: turno, isLoading } = useTurno();
-  const [cerrar, setCerrar] = useState(false);
+  const [params] = useSearchParams();
+  const [cerrar, setCerrar] = useState(params.get('cerrar') === '1');
   const [mov, setMov] = useState<null | 'egreso' | 'ingreso'>(null);
   const [devolucion, setDevolucion] = useState(false);
   const [cerrado, setCerrado] = useState<null | { numero: number; abiertoEn: string; cerradoEn: string }>(null);
@@ -64,6 +67,15 @@ export default function MiTurno() {
       >
         Abierto a las {hora(turno.abiertoEn)} · lleva {duracion(turno.abiertoEn)}
       </PageHeader>
+      {debeCerrar(turno.abiertoEn) && (
+        <div className="mx-auto mt-4 flex max-w-2xl items-center gap-3 rounded-2xl border border-flame-500/30 bg-flame-500/[0.08] p-4 text-flame-100" data-testid="cerrar-caja-banner">
+          <Lock className="h-5 w-5 shrink-0 text-flame-400" />
+          <p className="flex-1 font-bold">El gimnasio ya cerró (10 p.m.): cierra tu turno hoy mismo. Un turno no puede quedar abierto para otro día.</p>
+          <button className="btn-primary btn-sm" onClick={() => setCerrar(true)}>
+            Cerrar turno
+          </button>
+        </div>
+      )}
 
       <div className="plate mx-auto mt-4 max-w-2xl px-8 pb-10 pt-12 text-center">
         <div className="mx-auto mb-6 grid h-20 w-20 place-items-center rounded-3xl bg-flame-500/10 text-flame-500">
@@ -112,17 +124,23 @@ export function MovimientoModal({ tipo: tipoInicial, onClose, endpoint = '/pos/m
   const conEntrenador = endpoint === '/pos/movimientos';
   const [f, setF] = useState({ categoria: '', concepto: '', metodo: 'efectivo', moneda: 'COP' as Moneda, monto: '', referencia: '' });
   const [comprobante, setComprobante] = useState<string | null>(null);
+  // Candado: un monto grande se confirma antes de registrarlo (ej. USD 100.000 escritos en vez de COP 100.000)
+  const [grande, setGrande] = useState<null | { mensaje: string; texto: string; otraMoneda: boolean; moneda: Moneda }>(null);
   const categorias = tipo === 'entrenador' ? [] : (cat?.categorias[tipo] ?? []);
   const metodos = (cat?.metodos ?? []).filter((m) => m.monedas.includes(f.moneda));
   const m = useMutation({
-    mutationFn: () => api(endpoint, { body: { tipo, ...f, categoria: f.categoria || categorias[0], monto: leerMonto(f.monto), comprobante } }),
+    mutationFn: (confirmado: boolean) => api(endpoint, { body: { tipo, ...f, categoria: f.categoria || categorias[0], monto: leerMonto(f.monto), comprobante, confirmado } }),
     onSuccess: () => {
       toast.success(tipo === 'egreso' ? 'Gasto registrado' : 'Ingreso registrado', { description: 'Guarda el comprobante para entregarlo con tu cierre.' });
       ['turno', 'movimientos', 'finanzas'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
       onDone?.();
       onClose();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      const d = e instanceof ApiError ? (e.details as { confirmar?: string; texto?: string; otraMoneda?: boolean; moneda?: Moneda } | undefined) : undefined;
+      if (d?.confirmar === 'monto_grande') return setGrande({ mensaje: e.message, texto: d.texto ?? '', otraMoneda: !!d.otraMoneda, moneda: d.moneda ?? f.moneda });
+      toast.error(e.message);
+    },
   });
   const subir = (file: File | undefined) => {
     if (!file) return;
@@ -137,7 +155,7 @@ export function MovimientoModal({ tipo: tipoInicial, onClose, endpoint = '/pos/m
       onClose={onClose}
       footer={
         tipo === 'entrenador' ? undefined :
-        <button className="btn-primary" disabled={m.isPending || f.concepto.trim().length < 3 || leerMonto(f.monto) <= 0} onClick={() => m.mutate()}>
+        <button className="btn-primary" disabled={m.isPending || f.concepto.trim().length < 3 || leerMonto(f.monto) <= 0} onClick={() => m.mutate(false)}>
           Registrar
         </button>
       }
@@ -193,6 +211,34 @@ export function MovimientoModal({ tipo: tipoInicial, onClose, endpoint = '/pos/m
         </Field>
         {comprobante?.startsWith('data:image') && <img src={comprobante} alt="Comprobante" className="col-span-2 max-h-48 rounded-xl object-contain" />}
       </div>
+      )}
+      {grande && (
+        <Modal
+          title={tipo === 'ingreso' ? 'Ingreso muy grande' : 'Gasto muy grande'}
+          size="sm"
+          onClose={() => setGrande(null)}
+          footer={
+            <>
+              <button className="btn-ghost" onClick={() => setGrande(null)} data-testid="corregir-monto">
+                Corregir
+              </button>
+              <button className="btn-primary" disabled={m.isPending} onClick={() => m.mutate(true)} data-testid="confirmar-monto">
+                Sí, es correcto
+              </button>
+            </>
+          }
+        >
+          <div className="text-center" data-testid="candado-gasto">
+            <p className="text-sm text-steel-400">Vas a registrar</p>
+            <p className="tnum mt-1 font-wide text-2xl text-bad">{grande.texto}</p>
+            {grande.otraMoneda && (
+              <p className="mt-3 rounded-xl border border-warn/30 bg-warn/[0.08] p-3 text-sm font-bold text-warn">
+                ¿Seguro que es en {INFO[grande.moneda].nombre.toLowerCase()}? Si son pesos, toca «Corregir» y cambia la moneda.
+              </p>
+            )}
+            <p className="mt-3 text-sm text-steel-400">Revisa el monto y la moneda antes de confirmar. Queda registrado con tu nombre.</p>
+          </div>
+        </Modal>
       )}
     </Modal>
   );

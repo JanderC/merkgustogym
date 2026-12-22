@@ -6,6 +6,7 @@ import { duracion } from '../lib/format';
 import { useIntegraciones, useTurno } from '../lib/hooks';
 import { TasaWidget } from './TasaWidget';
 import { AvisosCampana, type Alerta, type Aviso } from './Avisos';
+import { CerrarCajaAviso } from './CerrarCajaAviso';
 import { api } from '../lib/api';
 import { cx } from './ui';
 
@@ -92,6 +93,7 @@ export function MostradorLayout() {
       <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 pb-28 pt-6 md:px-6 md:pb-10">
         <Outlet />
       </main>
+      <CerrarCajaAviso turno={turno} />
       {/* Navegación táctil inferior en tablets/teléfonos */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/[0.06] bg-ink-950/95 backdrop-blur md:hidden">
         {mostradorNav.map((n) => (
