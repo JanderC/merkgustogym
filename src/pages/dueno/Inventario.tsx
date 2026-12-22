@@ -7,6 +7,7 @@ import { AlertTriangle, Ban, Boxes, ClipboardCheck, FileImage, HandCoins, Histor
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { AnalisisInventario } from '../../components/AnalisisInventario';
 import { ProductosPanel, TIPOS_KARDEX } from '../../components/ProductosInventario';
 import { Paginacion, Th, useTabla } from '../../components/Tabla';
 import { Drawer, Empty, Field, Loading, Modal, NumInput, PageHeader, Stat, Tabs, cx } from '../../components/ui';
@@ -65,7 +66,7 @@ export default function Inventario() {
   const [params, setParams] = useSearchParams();
   // «Factura de proveedor» abre directo el formulario (con el código escaneado, si hay)
   const cargar = params.get('cargar') === '1' ? { codigo: params.get('codigo') ?? undefined } : null;
-  const [tab, setTab] = useState<'productos' | 'compras' | 'conteo' | 'movimientos' | 'proveedores'>(cargar ? 'compras' : 'productos');
+  const [tab, setTab] = useState<'productos' | 'analisis' | 'compras' | 'conteo' | 'movimientos' | 'proveedores'>(cargar ? 'compras' : params.get('tab') === 'analisis' ? 'analisis' : 'productos');
   const { data: r } = useQuery({ queryKey: ['inventario-resumen'], queryFn: () => api<Resumen>('/inventario/resumen') });
   return (
     <div>
@@ -91,6 +92,7 @@ export default function Inventario() {
           onChange={setTab}
           items={[
             { value: 'productos', label: 'Productos' },
+            { value: 'analisis', label: 'Análisis y pedidos' },
             { value: 'compras', label: 'Facturas de proveedor' },
             { value: 'conteo', label: 'Conteo físico' },
             { value: 'movimientos', label: 'Movimientos' },
@@ -99,6 +101,7 @@ export default function Inventario() {
         />
       </div>
       {tab === 'productos' && <ProductosPanel />}
+      {tab === 'analisis' && <AnalisisInventario />}
       {tab === 'compras' && <Compras inicial={cargar} limpiar={() => setParams({}, { replace: true })} />}
       {tab === 'conteo' && <Conteo />}
       {tab === 'movimientos' && <Movimientos />}
@@ -228,7 +231,11 @@ interface Linea {
   /** Precio de venta en la moneda del producto */
   precio: string;
   precioActual?: number;
+  /** Costo que tenía el producto (en su moneda): para avisar si el proveedor lo subió */
+  costoActual?: number;
   stock?: number;
+  /** Vencimiento del lote (opcional) */
+  vence: string;
 }
 
 const CATEGORIAS = ['Bebidas', 'Suplementos', 'Snacks', 'Lácteos', 'Accesorios', 'Ropa', 'General'];
@@ -286,7 +293,7 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
   }, [buscar, productos, lineas]);
 
   function lineaNueva(nombre: string, codigo = ''): Linea {
-    return { key: `n${Date.now()}${Math.random()}`, nombre, nuevo: true, categoria: 'General', codigoBarras: codigo, monedaVenta: 'COP', cantidad: 1, costo: '', precio: '' };
+    return { key: `n${Date.now()}${Math.random()}`, nombre, nuevo: true, categoria: 'General', codigoBarras: codigo, monedaVenta: 'COP', cantidad: 1, costo: '', precio: '', vence: '' };
   }
   const poner = (l: Linea) => {
     setLineas((ls) => [...ls, l]);
@@ -300,7 +307,7 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
       setBuscar('');
       return;
     }
-    poner({ key: `p${p.id}`, productoId: p.id, nombre: p.nombre, nuevo: false, categoria: p.categoria, codigoBarras: p.codigoBarras ?? '', monedaVenta: p.moneda, cantidad: 1, costo: '', precio: textoNum(Number(p.precio), p.moneda), precioActual: Number(p.precio), stock: p.stock });
+    poner({ key: `p${p.id}`, productoId: p.id, nombre: p.nombre, nuevo: false, categoria: p.categoria, codigoBarras: p.codigoBarras ?? '', monedaVenta: p.moneda, cantidad: 1, costo: '', precio: textoNum(Number(p.precio), p.moneda), precioActual: Number(p.precio), costoActual: Number(p.costo ?? 0), stock: p.stock, vence: '' });
   };
   const crear = () => {
     const txt = buscar.trim();
@@ -321,13 +328,18 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
     else if (costoU <= 0) error = 'Escribe el costo de la factura';
     else if (precio <= 0) error = 'Ponle precio de venta';
     else if (precio < redondear(costoVenta, l.monedaVenta)) error = 'El precio de venta está por debajo del costo';
-    return { costoU, costoVenta, precio, error, margen: precio > 0 && costoVenta > 0 ? Math.round(((precio - costoVenta) / precio) * 100) : null };
+    // ¿El proveedor subió el costo? Precio sugerido para mantener el margen que tenía
+    const antes = !l.nuevo && l.costoActual ? l.costoActual : 0;
+    const subio = antes > 0 && costoVenta > antes * 1.03 ? Math.round(((costoVenta - antes) / antes) * 1000) / 10 : null;
+    const margenAntes = antes > 0 && (l.precioActual ?? 0) > antes ? ((l.precioActual ?? 0) - antes) / (l.precioActual ?? 1) : 0.3;
+    const precioMismoMargen = subio !== null ? conMismoMargen(costoVenta, margenAntes, l.monedaVenta) : null;
+    return { costoU, costoVenta, precio, error, margen: precio > 0 && costoVenta > 0 ? Math.round(((precio - costoVenta) / precio) * 100) : null, subio, antes, precioMismoMargen };
   });
   const errores = revision.filter((r) => r.error).length;
 
   const m = useMutation({
     mutationFn: () =>
-      api<{ id: number; totalTexto: string; saldoTexto: string; saldo: number; creados: string[] }>('/inventario/compras', {
+      api<{ id: number; totalTexto: string; saldoTexto: string; saldo: number; creados: string[]; subieron?: Array<{ nombre: string; pct: number; sugeridoTexto: string; precioTexto: string }> }>('/inventario/compras', {
         body: {
           proveedorId: proveedorId || null,
           factura: factura.trim() || null,
@@ -341,6 +353,7 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
             cantidad: l.cantidad,
             costoUnitario: leerMonto(l.costo),
             precioVenta: leerMonto(l.precio),
+            vence: l.vence || null,
           })),
           pago: pagada ? { metodo: metodoOk, monto: abono ? leerMonto(abono) : null } : null,
           vence: !pagada || (abono && leerMonto(abono) < total) ? vence || null : null,
@@ -352,7 +365,14 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
       toast.success(`Factura cargada (compra #${r.id}): ${r.totalTexto}`, {
         description: [r.creados.length ? `Productos nuevos: ${r.creados.join(', ')}` : null, r.saldo > 0 ? `Queda debiendo ${r.saldoTexto} al proveedor` : 'La mercancía ya está en el inventario y a la venta'].filter(Boolean).join(' · '),
       });
+      if (r.subieron?.length) {
+        toast.warning(`El proveedor subió el costo de ${r.subieron.length} producto(s)`, {
+          description: r.subieron.map((s) => `${s.nombre} +${s.pct}% (se vende a ${s.precioTexto}, sugerido ${s.sugeridoTexto})`).join(' · '),
+          duration: 12000,
+        });
+      }
       invalidarInventario(qc);
+      void qc.invalidateQueries({ queryKey: ['inventario-analisis'] });
       onClose();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -568,6 +588,24 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
                   )}
                 </div>
               </div>
+              {r.subio !== null && r.precioMismoMargen !== null && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-bad/30 bg-bad/[0.06] px-3 py-2 text-xs text-bad" data-testid="costo-subio">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span className="flex-1">
+                    <b>Subió el costo +{r.subio}%:</b> antes {fmt(r.antes, l.monedaVenta)}, ahora {fmt(redondear(r.costoVenta, l.monedaVenta), l.monedaVenta)}. Para mantener tu margen véndelo a <b>{fmt(r.precioMismoMargen, l.monedaVenta)}</b>.
+                  </span>
+                  {r.precio < r.precioMismoMargen && (
+                    <button className="btn-ghost btn-sm" onClick={() => cambiar(l.key, { precio: textoNum(r.precioMismoMargen!, l.monedaVenta) })}>
+                      Usar {fmt(r.precioMismoMargen, l.monedaVenta)}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="mt-2 flex items-center gap-2 text-xs text-steel-400">
+                <span>Vence (opcional):</span>
+                <input type="date" className="input w-auto py-1 text-xs" min={hoyISO()} value={l.vence} onChange={(e) => cambiar(l.key, { vence: e.target.value })} data-testid="vence-linea" />
+                {l.vence && <span className="text-steel-500">te avisamos antes de que se venza</span>}
+              </div>
               {r.error && <p className="mt-2 text-xs font-bold text-warn">{r.error}</p>}
             </div>
           );
@@ -660,6 +698,13 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
       )}
     </Modal>
   );
+}
+
+/** Precio que conserva el margen que tenía (igual que el servidor: pesos a 100, o a 500 desde 10.000). */
+function conMismoMargen(costo: number, margen: number, m: Moneda) {
+  const bruto = costo / (1 - margen);
+  const paso = m === 'COP' ? (bruto >= 10_000 ? 500 : 100) : m === 'VES' ? 1 : 0.05;
+  return redondear(Math.ceil(bruto / paso) * paso, m);
 }
 
 /** Precio sugerido: costo + margen, redondeado hacia arriba (pesos a la centena). */

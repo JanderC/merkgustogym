@@ -4,7 +4,7 @@
  * lo que entregaron y si sobró o faltó; lo vendido por línea; los gastos; y cada cajera.
  */
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowDownCircle, ArrowUpCircle, ChevronLeft, ChevronRight, Landmark, MessageCircle, Printer, Vault } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, ChevronLeft, ChevronRight, Landmark, MessageCircle, Printer, Undo2, Vault } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { cx, Empty, Field, Loading } from '../../components/ui';
@@ -91,10 +91,13 @@ export interface CierreDia {
     sobres: SobrePz[];
   };
   gastos: MovDia[];
+  /** Dinero devuelto a clientes (sale de la caja, no es gasto) */
+  devoluciones?: MovDia[];
   ingresos: MovDia[];
   fueraDeCaja: MovDia[];
   totales: {
     gastosRef: number;
+    devueltoRef?: number;
     ingresosRef: number;
     fueraDeCajaRef: number;
     declaradoRef: number;
@@ -183,6 +186,16 @@ export function imprimirCierreDia(c: CierreDia) {
       : ''
   }
   ${
+    c.devoluciones?.length
+      ? `<h2>Dinero devuelto a clientes</h2>${tabla(
+          ['Hora', 'Turno', 'Concepto', 'Método', 'Monto'],
+          c.devoluciones.map((g) => [hora(g.hora), g.turno ? `#${g.turno}` : 'Admin.', `${g.concepto} · ${g.usuario}`, g.metodo, fmt(g.monto, g.moneda)]),
+          [4],
+          ['Total', '', '', '', money(c.totales.devueltoRef ?? 0)],
+        )}`
+      : ''
+  }
+  ${
     c.fueraDeCaja.length
       ? `<h2>Pagado por administración (fuera de la caja)</h2>${tabla(
           ['Hora', 'Categoría', 'Concepto', 'Método', 'Monto'],
@@ -257,6 +270,7 @@ export function CierreDelDia() {
               <p className="label">Gastos de caja</p>
               <p className="tnum font-wide text-xl text-bad">{money(c.totales.gastosRef)}</p>
               {c.totales.ingresosRef > 0 && <p className="text-xs text-ok">ingresos {money(c.totales.ingresosRef)}</p>}
+              {(c.totales.devueltoRef ?? 0) > 0 && <p className="text-xs text-sky-300">devuelto a clientes {money(c.totales.devueltoRef!)}</p>}
             </div>
             <div>
               <p className="label">Entregado</p>
@@ -379,6 +393,27 @@ export function CierreDelDia() {
               </div>
             </section>
           </div>
+
+          {(c.devoluciones?.length ?? 0) > 0 && (
+            <section data-testid="devoluciones-dia">
+              <h4 className="label mb-2">Dinero devuelto a clientes · {money(c.totales.devueltoRef ?? 0)}</h4>
+              <div className="space-y-2">
+                {c.devoluciones!.map((g) => (
+                  <div key={g.id} className="flex items-center gap-3 rounded-xl border border-sky-400/20 bg-sky-400/[0.04] px-4 py-2.5">
+                    <Undo2 className="h-4 w-4 text-sky-300" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm text-steel-200">{g.concepto}</p>
+                      <p className="text-xs text-steel-500">
+                        {hora(g.hora)} · {g.usuario}
+                        {g.turno ? ` · turno #${g.turno}` : ' · administración'} · {g.metodo}
+                      </p>
+                    </div>
+                    <p className="tnum font-bold text-sky-300">−{fmt(g.monto, g.moneda)}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {(c.gastos.length > 0 || c.ingresos.length > 0 || c.fueraDeCaja.length > 0) && (
             <section>

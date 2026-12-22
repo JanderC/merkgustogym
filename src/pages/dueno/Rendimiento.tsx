@@ -4,8 +4,9 @@
  * Cada gráfica muestra UNA medida; la tabla de abajo tiene todos los números.
  */
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownRight, ArrowUpRight, CalendarRange, Minus, Target, TrendingUp, Trophy, Users, Wallet } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, CalendarRange, HandCoins, Minus, Scale, Target, TrendingUp, Trophy, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BarSerie } from '../../components/charts';
 import { cx, Loading, PageHeader, Stat, Tabs } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -33,6 +34,8 @@ interface Mes {
   ventas: number;
   lineas: Lineas;
   gananciaProductos: number;
+  /** Dinero devuelto a clientes (ya restado de lo que entró) */
+  devuelto?: number;
   personalizados: number;
   planesVendidos: number;
   clientes: { nuevos: number; entraron: number; activosInicio: number; activos: number; siguen: number; perdidos: number; retencion: number | null };
@@ -59,6 +62,108 @@ interface Rendimiento {
   meses: Mes[];
   actual: Mes & { proyeccion: { entro: number; utilidad: number; dias: number; diasMes: number }; vsMesAnterior: Comparacion; vsAnioAnterior: Comparacion };
   mejorMes: { mes: string; etiqueta: string; entro: number } | null;
+  cuentas?: Cuentas;
+}
+interface Cuentas {
+  debo: {
+    totalRef: number;
+    texto: string;
+    mercanciaRef: number;
+    cuentasRef: number;
+    vencidoRef: number;
+    vencidas: number;
+    vencePronto: { cantidad: number; ref: number; dias: number };
+    acreedores: number;
+    top: Array<{ acreedor: string; ref: number; vencidas: number }>;
+  };
+  meDeben: { totalRef: number; texto: string; clientes: number; viejasRef: number; viejas: number; top: Array<{ cliente: string; ref: number; desde: string }> };
+  balance: number;
+}
+
+/** Hoy: cuánto debo y cuánto me deben, lado a lado. */
+function CuadroCuentas({ c }: { c: Cuentas }) {
+  const { debo, meDeben } = c;
+  return (
+    <section className="card p-5" data-testid="cuadro-cuentas">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-display text-lg font-extrabold text-white">
+          <Scale className="h-5 w-5 text-flame-400" /> Cuánto debo y cuánto me deben
+        </h3>
+        <p className={cx('tnum text-sm font-bold', c.balance >= 0 ? 'text-ok' : 'text-bad')}>
+          Balance: {c.balance >= 0 ? '+' : '−'}
+          {money(Math.abs(c.balance))}
+          <span className="ml-1 font-normal text-steel-500">{c.balance >= 0 ? '(te deben más de lo que debes)' : '(debes más de lo que te deben)'}</span>
+        </p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Lo que debo */}
+        <div className="rounded-2xl border border-bad/25 bg-bad/[0.04] p-4" data-testid="cuanto-debo">
+          <p className="label text-bad">Debo</p>
+          <p className="tnum mt-1 font-wide text-3xl text-white">{money(debo.totalRef)}</p>
+          <p className="text-xs text-steel-500">{!debo.texto ? 'No debes nada' : debo.texto.includes('+') || debo.texto !== money(debo.totalRef) ? debo.texto : `${debo.acreedores} acreedor(es)`}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+            <p className="rounded-lg bg-ink-950/40 p-2 text-steel-400">
+              Mercancía <b className="tnum block text-sm text-steel-100">{money(debo.mercanciaRef)}</b>
+            </p>
+            <p className="rounded-lg bg-ink-950/40 p-2 text-steel-400">
+              Otras cuentas <b className="tnum block text-sm text-steel-100">{money(debo.cuentasRef)}</b>
+            </p>
+          </div>
+          {(debo.vencidas > 0 || debo.vencePronto.cantidad > 0) && (
+            <p className="mt-2 text-xs font-bold">
+              {debo.vencidas > 0 && <span className="text-bad">{debo.vencidas} vencida(s): {money(debo.vencidoRef)}</span>}
+              {debo.vencidas > 0 && debo.vencePronto.cantidad > 0 && ' · '}
+              {debo.vencePronto.cantidad > 0 && <span className="text-warn">{debo.vencePronto.cantidad} vence(n) en {debo.vencePronto.dias} días: {money(debo.vencePronto.ref)}</span>}
+            </p>
+          )}
+          {debo.top.length > 0 && (
+            <ul className="mt-3 space-y-1 text-sm">
+              {debo.top.map((x) => (
+                <li key={x.acreedor} className="flex justify-between gap-3">
+                  <span className="truncate text-steel-300">
+                    {x.acreedor}
+                    {x.vencidas > 0 && <span className="ml-1 text-xs text-bad">· vencida</span>}
+                  </span>
+                  <span className="tnum font-bold text-steel-100">{money(x.ref)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link to="/panel/por-pagar" className="mt-3 inline-block text-xs font-bold text-flame-400 hover:text-flame-300">
+            Ver lo que debemos ({debo.acreedores}) →
+          </Link>
+        </div>
+        {/* Lo que me deben */}
+        <div className="rounded-2xl border border-ok/25 bg-ok/[0.04] p-4" data-testid="cuanto-me-deben">
+          <p className="label flex items-center gap-1.5 text-ok">
+            <HandCoins className="h-3.5 w-3.5" /> Me deben
+          </p>
+          <p className="tnum mt-1 font-wide text-3xl text-white">{money(meDeben.totalRef)}</p>
+          <p className="text-xs text-steel-500">{meDeben.clientes ? `${meDeben.clientes} cliente(s) con saldo pendiente · ${meDeben.texto}` : 'Nadie te debe'}</p>
+          {meDeben.viejas > 0 && (
+            <p className="mt-2 text-xs font-bold text-warn">
+              {meDeben.viejas} cliente(s) deben desde hace más de 30 días: {money(meDeben.viejasRef)}
+            </p>
+          )}
+          {meDeben.top.length > 0 && (
+            <ul className="mt-3 space-y-1 text-sm">
+              {meDeben.top.map((x) => (
+                <li key={x.cliente + x.desde} className="flex justify-between gap-3">
+                  <span className="truncate text-steel-300">
+                    {x.cliente} <span className="text-xs text-steel-500">· desde {fecha(x.desde)}</span>
+                  </span>
+                  <span className="tnum font-bold text-steel-100">{money(x.ref)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link to="/panel/finanzas" className="mt-3 inline-block text-xs font-bold text-flame-400 hover:text-flame-300">
+            Ver deudas de clientes →
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 const LINEAS: Array<{ k: keyof Lineas; nombre: string }> = [
@@ -113,6 +218,8 @@ function Contenido({ r }: { r: Rendimiento }) {
         <Stat label="Si sigue así, cierra el mes en" value={money(a.proyeccion.entro)} icon={<Target className="h-5 w-5" />} hint={`utilidad estimada ${money(a.proyeccion.utilidad)} · ${a.proyeccion.diasMes - a.proyeccion.dias} día(s) por delante`} />
         <Stat label="Clientes al día" value={a.clientes.activos} icon={<Users className="h-5 w-5" />} hint={<>{a.clientes.nuevos} nuevo(s) este mes · <Variacion v={ant.varNuevos} sufijo="nuevos" /></>} />
       </div>
+
+      {r.cuentas && <CuadroCuentas c={r.cuentas} />}
 
       {/* Comparaciones */}
       <div className="grid gap-4 lg:grid-cols-3">

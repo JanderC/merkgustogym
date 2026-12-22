@@ -29,6 +29,7 @@ export const TIPOS_KARDEX: Record<string, { label: string; color: string }> = {
   venta: { label: 'Venta', color: 'text-steel-300' },
   anulacion: { label: 'Venta anulada', color: 'text-sky-300' },
   devolucion: { label: 'Devolución', color: 'text-sky-300' },
+  merma: { label: 'Merma', color: 'text-warn' },
   compra: { label: 'Entrada / compra', color: 'text-ok' },
   compra_anulada: { label: 'Compra anulada', color: 'text-warn' },
   ajuste: { label: 'Inicial / salida', color: 'text-warn' },
@@ -517,6 +518,7 @@ export function MoverStockModal({ prod, modoInicial, onClose }: { prod: Producto
   const costoProd = cat && costoN > 0 ? convertir(costoN, moneda, prod.moneda, cat.tasas) : 0;
   const precioFinal = precio.trim() ? num(precio) : Number(prod.precio);
   const [masDatos, setMasDatos] = useState(false);
+  const [vence, setVence] = useState('');
   const cambiarModo = (m: Modo) => {
     setModo(m);
     setCantidad(m === 'ajuste' ? Math.max(prod.stock, 0) : 1);
@@ -535,6 +537,7 @@ export function MoverStockModal({ prod, modoInicial, onClose }: { prod: Producto
           proveedorId: proveedorId || null,
           motivo: motivo.trim() || null,
           pago: pago === 'credito' ? null : { metodo: metodoOk, turnoId: pago === 'caja' ? turnoId : null },
+          vence: vence || null,
         },
       });
     },
@@ -655,8 +658,11 @@ export function MoverStockModal({ prod, modoInicial, onClose }: { prod: Producto
           </div>
 
           <details className="rounded-xl border border-white/[0.06] p-3" open={masDatos || (costoProd > 0 && Number(prod.precio) < costoProd)} onToggle={(e) => setMasDatos((e.target as HTMLDetailsElement).open)}>
-            <summary className="cursor-pointer text-sm font-bold text-steel-300">Más datos (opcional): proveedor, nuevo precio, nota</summary>
+            <summary className="cursor-pointer text-sm font-bold text-steel-300">Más datos (opcional): proveedor, nuevo precio, vencimiento, nota</summary>
             <div className="mt-3 grid gap-3">
+              <Field label="Vence el" hint="Para proteínas, bebidas… Te avisamos antes de que se venza.">
+                <input type="date" className="input" value={vence} onChange={(e) => setVence(e.target.value)} />
+              </Field>
               <Field label="Proveedor">
                 <select className="input" value={proveedorId} onChange={(e) => setProveedorId(e.target.value ? Number(e.target.value) : '')}>
                   <option value="">Sin proveedor (compra en mercado, tienda…)</option>
@@ -683,7 +689,7 @@ export function MoverStockModal({ prod, modoInicial, onClose }: { prod: Producto
 
       {modo === 'salida' && (
         <div className="grid gap-4">
-          <p className="text-sm text-steel-400">Sale sin venderse: merma, rotura, vencido o consumo interno.</p>
+          <p className="text-sm text-steel-400">Sale sin venderse: queda como <b className="text-warn">merma</b> (rotura, vencido, regalado o consumo interno), aparte de los faltantes del conteo.</p>
           <Field label="Unidades que salen">
             <NumInput className="text-lg" value={cantidad} min={1} max={Math.max(prod.stock, 1)} onChange={setCantidad} />
           </Field>

@@ -29,14 +29,29 @@ function CuentaMenu({ compact }: { compact?: boolean }) {
 }
 
 /** Lo vencido o por vencer de "Lo que debemos": queda fijo en la campanita hasta pagarlo. */
-const alertasAdmin = async (): Promise<Alerta[]> =>
-  (await api<Array<{ origen: string; id: number; acreedor: string; saldoTexto: string; concepto: string; dias: number | null; estado: string }>>('/por-pagar/alertas')).map((d) => ({
-    clave: `${d.origen}${d.id}`,
-    grave: d.estado === 'vencida',
-    titulo: d.estado === 'vencida' ? `Vencida: ${d.acreedor} · ${d.saldoTexto}` : `${d.dias === 0 ? 'Vence hoy' : d.dias === 1 ? 'Vence mañana' : `Vence en ${d.dias} días`}: ${d.acreedor} · ${d.saldoTexto}`,
-    detalle: d.estado === 'vencida' ? `${d.concepto} · hace ${-(d.dias ?? 0)} día(s)` : d.concepto,
-    enlace: '/panel/por-pagar',
-  }));
+const alertasAdmin = async (): Promise<Alerta[]> => {
+  const [deudas, lotes] = await Promise.all([
+    api<Array<{ origen: string; id: number; acreedor: string; saldoTexto: string; concepto: string; dias: number | null; estado: string }>>('/por-pagar/alertas'),
+    // Productos que se vencen (si falla, la campanita sigue con lo demás)
+    api<Array<{ id: number; producto: string; texto: string; vencido: boolean; lote: number; stock: number; dias: number }>>('/inventario/alertas').catch(() => []),
+  ]);
+  return [
+    ...deudas.map((d) => ({
+      clave: `${d.origen}${d.id}`,
+      grave: d.estado === 'vencida',
+      titulo: d.estado === 'vencida' ? `Vencida: ${d.acreedor} · ${d.saldoTexto}` : `${d.dias === 0 ? 'Vence hoy' : d.dias === 1 ? 'Vence mañana' : `Vence en ${d.dias} días`}: ${d.acreedor} · ${d.saldoTexto}`,
+      detalle: d.estado === 'vencida' ? `${d.concepto} · hace ${-(d.dias ?? 0)} día(s)` : d.concepto,
+      enlace: '/panel/por-pagar',
+    })),
+    ...lotes.map((l) => ({
+      clave: `lote${l.id}`,
+      grave: l.vencido,
+      titulo: l.texto,
+      detalle: `Llegaron ${l.lote} · hoy hay ${l.stock} en el estante`,
+      enlace: '/panel/inventario?tab=analisis',
+    })),
+  ];
+};
 
 // ═════════════════════════ MOSTRADOR (cajeras) ═════════════════════════
 const mostradorNav = [

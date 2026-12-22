@@ -31,12 +31,16 @@ interface Devolucion {
   montoTexto: string;
   ticket: number;
   cajero: string;
-  autorizo: string;
+  /** Solo en las viejas (antes se pedía código de supervisor) */
+  autorizo: string | null;
   metodo: string;
   items: string;
+  vuelven: number;
+  merma: number;
+  salioDe: string;
 }
 
-/** Devoluciones: qué salió, quién la pidió y qué supervisor la autorizó. */
+/** Devoluciones: qué se devolvió, quién la hizo, de dónde salió el dinero y qué pasó con la mercancía. */
 function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
   const { data, isLoading } = useQuery({ queryKey: ['devoluciones', desde, hasta], queryFn: () => api<Devolucion[]>('/caja/devoluciones', { query: { desde, hasta } }) });
   const total = (data ?? []).reduce((s, d) => s + d.montoRef, 0);
@@ -45,8 +49,7 @@ function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
     {
       fecha: { label: 'Fecha', valor: (d) => d.creadoEn },
       ticket: { label: 'Ticket', valor: (d) => d.ticket },
-      cajero: { label: 'Pidió', valor: (d) => d.cajero },
-      autorizo: { label: 'Autorizó', valor: (d) => d.autorizo },
+      cajero: { label: 'Hizo', valor: (d) => d.cajero },
       monto: { label: 'Monto', valor: (d) => d.montoRef },
     },
     { id: 'devoluciones', orden: { col: 'fecha', dir: 'desc' } },
@@ -56,7 +59,7 @@ function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
       {isLoading ? (
         <Loading />
       ) : !data?.length ? (
-        <Empty icon={<Undo2 className="h-7 w-7" />} title="Sin devoluciones" hint="Cada devolución necesita el código de un supervisor y aparece aquí." />
+        <Empty icon={<Undo2 className="h-7 w-7" />} title="Sin devoluciones" hint="Cada dinero devuelto en caja queda aquí: quién lo hizo, qué se devolvió y si volvió al estante." />
       ) : (
         <div className="overflow-x-auto">
           <table className="table-base">
@@ -64,7 +67,7 @@ function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
               <tr>
                 <th><Th t={t} col="fecha" /></th>
                 <th>Productos devueltos</th>
-                <th><Th t={t} col="cajero">Pidió · Autorizó</Th></th>
+                <th><Th t={t} col="cajero">Hizo · de dónde salió</Th></th>
                 <th>Entregado</th>
                 <th className="text-right"><Th t={t} col="monto" /></th>
               </tr>
@@ -79,13 +82,19 @@ function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
                   <td className="max-w-[320px]">
                     <p className="truncate text-steel-200">{d.items}</p>
                     <p className="truncate text-xs text-steel-500">{d.motivo}</p>
-                    <p className={cx('text-[11px] font-bold', d.reingresaStock ? 'text-ok' : 'text-warn')}>{d.reingresaStock ? 'Volvió al inventario' : 'Merma: no volvió al inventario'}</p>
+                    <p className="flex flex-wrap gap-x-2 text-[11px] font-bold">
+                      {d.vuelven > 0 && <span className="text-ok">{d.vuelven} volvió(eron) al estante</span>}
+                      {d.merma > 0 && <span className="text-warn">{d.merma} a merma (dañado)</span>}
+                    </p>
                   </td>
                   <td className="text-steel-400">
                     {d.cajero}
-                    <span className="flex items-center gap-1 text-xs text-flame-300">
-                      <LockKeyhole className="h-3 w-3" /> {d.autorizo}
-                    </span>
+                    <span className="block text-xs text-steel-500">{d.salioDe}</span>
+                    {d.autorizo && (
+                      <span className="flex items-center gap-1 text-xs text-flame-300">
+                        <LockKeyhole className="h-3 w-3" /> autorizó {d.autorizo}
+                      </span>
+                    )}
                   </td>
                   <td className="text-steel-400">
                     {d.metodo} · {d.montoTexto}

@@ -418,7 +418,7 @@ export default function Cobrar() {
             <button className="btn-ghost btn-sm" onClick={() => setMov('egreso')} title="F8">
               <ArrowUpCircle className="h-4 w-4 text-bad" /> Gasto
             </button>
-            <button className="btn-ghost btn-sm" onClick={() => setDevolucion(true)} title="Requiere el código del supervisor">
+            <button className="btn-ghost btn-sm" onClick={() => setDevolucion(true)} title="Devolver dinero de productos de un ticket">
               <Undo2 className="h-4 w-4 text-sky-300" /> Devolución
             </button>
             <AbrirPuerta />

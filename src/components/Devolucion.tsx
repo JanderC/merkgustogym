@@ -1,18 +1,21 @@
 /**
- * Devolución de productos en caja. La cajera arma la devolución, pero solo se
- * registra cuando el SUPERVISOR escribe su código (dueño o administrador de caja).
- * El dinero sale de la caja de la cajera y la mercancía vuelve al inventario si
- * está en buen estado.
+ * Devolución de productos en caja (sin código de supervisor).
+ * La cajera busca el ticket, marca qué devuelve y si cada producto vuelve al estante
+ * o está dañado/vencido (merma), escribe el motivo y entrega el dinero.
+ *  • El dinero sale de su caja como "Dinero devuelto" y su cierre lo descuenta.
+ *  • El inventario se actualiza solo: lo bueno vuelve al estante; lo dañado queda como merma.
+ *  • Queda registrado a su nombre y a administración le llega un aviso.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, LockKeyhole, Minus, Plus, Search, Undo2 } from 'lucide-react';
+import { CheckCircle2, HandCoins, Minus, PackageCheck, PackageX, Plus, Printer, Search, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
-import { fecha, hora } from '../lib/format';
+import { fecha, fechaHora, hora } from '../lib/format';
 import { useCatalogo } from '../lib/hooks';
+import { esc, imprimir, tabla } from '../lib/imprimir';
 import { convertir, fmt, INFO, MONEDAS, redondear, type Moneda } from '../lib/monedas';
-import { cx, Field, Modal, Toggle } from './ui';
+import { cx, Field, Modal } from './ui';
 
 interface ItemTicket {
   ventaItemId: number;
@@ -34,16 +37,41 @@ interface Ticket {
   items: ItemTicket[];
 }
 interface Hecha {
+  id: number;
   ticket: number;
-  autorizadoPor: string;
+  fecha: string;
+  registro: string;
   metodo: string;
   montoTexto: string;
-  reingresaStock: boolean;
-  items: Array<{ descripcion: string; cantidad: number; subtotal: string }>;
+  sinCaja: boolean;
+  motivo: string;
+  vuelven: number;
+  merma: number;
+  items: Array<{ descripcion: string; cantidad: number; subtotal: string; reingresa: boolean }>;
 }
 
-const MOTIVOS = ['Producto dañado', 'Producto vencido', 'Se equivocó de producto', 'Cobrado de más', 'El cliente no lo quiso'];
+const MOTIVOS = ['Se equivocó de producto', 'El cliente no lo quiso', 'Cobrado de más', 'Producto dañado', 'Producto vencido'];
 const METODOS = ['efectivo', 'pago_movil', 'nequi', 'bancolombia'];
+const esDanado = (m: string) => /dañad|vencid|roto|malo/i.test(m);
+
+function imprimirComprobante(h: Hecha) {
+  imprimir(
+    `Comprobante de devolución #${h.id}`,
+    `Ticket #${h.ticket} · ${fechaHora(h.fecha)}`,
+    `
+    <div class="grid">
+      <div class="caja">Dinero devuelto<b>${esc(h.montoTexto)}</b>${esc(h.metodo)}</div>
+      <div class="caja">Ticket<b>#${h.ticket}</b></div>
+      <div class="caja">Vuelven al estante<b>${h.vuelven}</b></div>
+      <div class="caja">Merma (dañado)<b>${h.merma}</b></div>
+    </div>
+    <h2>Productos devueltos</h2>
+    ${tabla(['Producto', 'Cant.', 'Estado', 'Valor'], h.items.map((i) => [i.descripcion, i.cantidad, i.reingresa ? 'Vuelve al estante' : 'Dañado / vencido', i.subtotal]), [1, 3])}
+    <p><b>Motivo:</b> ${esc(h.motivo)}</p>
+    <p class="nota">Registró: ${esc(h.registro)}${h.sinCaja ? ' · el dinero salió de administración' : ''}</p>
+    <div class="firmas"><div>Firma del cliente (recibí conforme)</div><div>${esc(h.registro)}</div></div>`,
+  );
+}
 
 export function DevolucionModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -51,11 +79,10 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
   const [numero, setNumero] = useState('');
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [cant, setCant] = useState<Record<number, number>>({});
+  const [danado, setDanado] = useState<Record<number, boolean>>({});
   const [motivo, setMotivo] = useState('');
-  const [reingresa, setReingresa] = useState(true);
   const [moneda, setMoneda] = useState<Moneda>('COP');
   const [metodo, setMetodo] = useState('efectivo');
-  const [pin, setPin] = useState('');
   const [hecha, setHecha] = useState<Hecha | null>(null);
 
   const buscar = useMutation({
@@ -63,6 +90,7 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
     onSuccess: (t) => {
       setTicket(t);
       setCant({});
+      setDanado({});
       setMoneda(t.items[0]?.moneda ?? 'COP');
     },
     onError: (e: Error) => toast.error(e.message),
@@ -75,67 +103,90 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
     if (!cat) return 0;
     return redondear(elegidos.reduce((s, i) => s + convertir(i.precioUnitario * (cant[i.ventaItemId] ?? 0), i.moneda, moneda, cat.tasas), 0), moneda);
   }, [elegidos, cant, moneda, cat]);
+  const vuelven = elegidos.filter((i) => !danado[i.ventaItemId]).reduce((s, i) => s + (cant[i.ventaItemId] ?? 0), 0);
+  const merma = elegidos.filter((i) => danado[i.ventaItemId]).reduce((s, i) => s + (cant[i.ventaItemId] ?? 0), 0);
 
   const devolver = useMutation({
     mutationFn: () =>
       api<Hecha>('/pos/devoluciones', {
         body: {
           ventaId: ticket!.id,
-          items: elegidos.map((i) => ({ ventaItemId: i.ventaItemId, cantidad: cant[i.ventaItemId] })),
+          items: elegidos.map((i) => ({ ventaItemId: i.ventaItemId, cantidad: cant[i.ventaItemId], reingresa: !danado[i.ventaItemId] })),
           metodo: metodoOk,
           moneda,
           motivo: motivo.trim(),
-          reingresaStock: reingresa,
-          pin,
         },
       }),
     onSuccess: (r) => {
       setHecha(r);
-      ['turno', 'catalogo', 'productos'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
+      ['turno', 'catalogo', 'productos', 'avisos'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
     },
-    onError: (e: Error) => {
-      setPin('');
-      toast.error(e.message);
-    },
+    onError: (e: Error) => toast.error(e.message),
   });
+
+  const elegirMotivo = (m: string) => {
+    setMotivo(m);
+    // Dañado o vencido: todo lo marcado pasa a merma; si no, vuelve al estante
+    setDanado(Object.fromEntries(elegidos.map((i) => [i.ventaItemId, esDanado(m)])));
+  };
+  const devolverTodo = () => {
+    if (!ticket) return;
+    setCant(Object.fromEntries(ticket.items.map((i) => [i.ventaItemId, i.disponible])));
+  };
 
   if (hecha) {
     return (
       <Modal
-        title="Devolución autorizada"
+        title="Dinero devuelto"
         size="sm"
         onClose={onClose}
         footer={
-          <button className="btn-primary w-full" autoFocus onClick={onClose}>
-            Listo
-          </button>
+          <>
+            <button className="btn-ghost" onClick={() => imprimirComprobante(hecha)} data-testid="imprimir-devolucion">
+              <Printer className="h-4 w-4" /> Comprobante
+            </button>
+            <button className="btn-primary" autoFocus onClick={onClose}>
+              Listo
+            </button>
+          </>
         }
       >
-        <div className="text-center">
+        <div className="text-center" data-testid="devolucion-hecha">
           <CheckCircle2 className="mx-auto h-14 w-14 text-ok" />
           <p className="mt-2 text-sm text-steel-400">
-            Ticket #{hecha.ticket} · autorizó <b className="text-steel-100">{hecha.autorizadoPor}</b>
+            Devolución #{hecha.id} · ticket #{hecha.ticket}
           </p>
         </div>
         <p className="mt-4 rounded-xl border border-sky-400/30 bg-sky-400/[0.08] p-3 text-center text-lg font-bold text-sky-300">
           Entrega al cliente: {hecha.montoTexto} <span className="text-sm font-semibold text-sky-200/80">({hecha.metodo})</span>
         </p>
-        <div className="mt-3 space-y-1 rounded-xl bg-white/[0.03] p-4 text-sm">
+        <div className="mt-3 space-y-1.5 rounded-xl bg-white/[0.03] p-4 text-sm">
           {hecha.items.map((it, i) => (
-            <p key={i} className="flex justify-between gap-3 text-steel-300">
-              <span>
+            <p key={i} className="flex items-center justify-between gap-3 text-steel-300">
+              <span className="flex items-center gap-2">
+                {it.reingresa ? <PackageCheck className="h-4 w-4 text-ok" /> : <PackageX className="h-4 w-4 text-warn" />}
                 {it.descripcion} {it.cantidad > 1 && `×${it.cantidad}`}
               </span>
               <span className="tnum">{it.subtotal}</span>
             </p>
           ))}
         </div>
-        <p className="mt-3 text-center text-xs text-steel-500">{hecha.reingresaStock ? 'La mercancía volvió al inventario.' : 'La mercancía NO vuelve al inventario (dañada o vencida).'}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-center text-xs">
+          <p className="rounded-xl bg-ok/[0.08] p-2 text-ok">
+            <b className="block text-lg">{hecha.vuelven}</b> volvieron al estante
+          </p>
+          <p className={cx('rounded-xl p-2', hecha.merma ? 'bg-warn/[0.08] text-warn' : 'bg-white/[0.03] text-steel-500')}>
+            <b className="block text-lg">{hecha.merma}</b> a merma (dañado)
+          </p>
+        </div>
+        <p className="mt-3 text-center text-xs text-steel-500">
+          {hecha.sinCaja ? 'El dinero salió de administración.' : 'Sale de tu caja: tu cierre ya lo descuenta.'} Quedó registrado a nombre de {hecha.registro} y administración recibió el aviso.
+        </p>
       </Modal>
     );
   }
 
-  const listo = !!ticket && elegidos.length > 0 && motivo.trim().length >= 4 && pin.length >= 4 && !devolver.isPending;
+  const listo = !!ticket && elegidos.length > 0 && motivo.trim().length >= 4 && !devolver.isPending;
 
   return (
     <Modal
@@ -147,8 +198,8 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       footer={
         ticket && (
-          <button className="btn-primary" disabled={!listo} onClick={() => devolver.mutate()}>
-            <LockKeyhole className="h-4 w-4" /> {devolver.isPending ? 'Verificando…' : 'Autorizar y devolver'}
+          <button className="btn-primary" disabled={!listo} onClick={() => devolver.mutate()} data-testid="confirmar-devolucion">
+            <HandCoins className="h-4 w-4" /> {devolver.isPending ? 'Registrando…' : elegidos.length ? `Devolver ${fmt(monto, moneda)}` : 'Devolver'}
           </button>
         )
       }
@@ -163,7 +214,7 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
       >
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-steel-500" />
-          <input className="input tnum pl-11 text-lg" inputMode="numeric" placeholder="Número del ticket (ej. 154)" value={numero} onChange={(e) => setNumero(e.target.value)} autoFocus />
+          <input className="input tnum pl-11 text-lg" inputMode="numeric" placeholder="Número del ticket (ej. 154)" value={numero} onChange={(e) => setNumero(e.target.value)} autoFocus data-testid="ticket-devolucion" />
         </div>
         <button className="btn-ghost" disabled={!numero.trim() || buscar.isPending}>
           Buscar
@@ -179,35 +230,65 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
           </p>
           {ticket.conDeuda && <p className="rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-warn">Este ticket tiene saldo pendiente del cliente. La administración debe resolverlo primero.</p>}
 
-          {/* 2. Qué devuelve */}
+          {/* 2. Qué devuelve y en qué estado */}
           {ticket.items.length === 0 ? (
             <p className="rounded-xl bg-white/[0.03] p-4 text-center text-sm text-steel-400">Este ticket no tiene productos de la tienda. Los planes los anula la administración.</p>
           ) : (
             <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <p className="label">¿Qué devuelve?</p>
+                {ticket.items.some((i) => i.disponible > 0) && (
+                  <button type="button" className="text-xs font-bold text-flame-400 hover:text-flame-300" onClick={devolverTodo}>
+                    Devolver todo
+                  </button>
+                )}
+              </div>
               {ticket.items.map((i) => {
                 const c = cant[i.ventaItemId] ?? 0;
                 const set = (n: number) => setCant((x) => ({ ...x, [i.ventaItemId]: Math.max(0, Math.min(i.disponible, n)) }));
+                const malo = !!danado[i.ventaItemId];
                 return (
-                  <div key={i.ventaItemId} className={cx('flex items-center gap-3 rounded-xl border px-3 py-2.5', c > 0 ? 'border-flame-500/50 bg-flame-500/[0.05]' : 'border-white/[0.06]')}>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-steel-100">{i.descripcion}</p>
-                      <p className="tnum text-xs text-steel-500">
-                        {i.precioTexto} · vendidos {i.cantidad}
-                        {i.devuelto > 0 && <span className="text-warn"> · ya devueltos {i.devuelto}</span>}
-                      </p>
+                  <div key={i.ventaItemId} className={cx('rounded-xl border px-3 py-2.5', c > 0 ? 'border-flame-500/50 bg-flame-500/[0.05]' : 'border-white/[0.06]')} data-testid="item-devolucion">
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-steel-100">{i.descripcion}</p>
+                        <p className="tnum text-xs text-steel-500">
+                          {i.precioTexto} · vendidos {i.cantidad}
+                          {i.devuelto > 0 && <span className="text-warn"> · ya devueltos {i.devuelto}</span>}
+                        </p>
+                      </div>
+                      {i.disponible > 0 ? (
+                        <div className="flex items-center gap-1">
+                          <button type="button" className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] hover:bg-white/10" onClick={() => set(c - 1)}>
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="tnum w-7 text-center font-bold">{c}</span>
+                          <button type="button" className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] hover:bg-white/10" onClick={() => set(c + 1)} data-testid="mas-devolucion">
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="chip border-white/10 text-steel-500">Devuelto</span>
+                      )}
                     </div>
-                    {i.disponible > 0 ? (
-                      <div className="flex items-center gap-1">
-                        <button className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] hover:bg-white/10" onClick={() => set(c - 1)}>
-                          <Minus className="h-3.5 w-3.5" />
+                    {c > 0 && (
+                      <div className="mt-2 grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDanado((x) => ({ ...x, [i.ventaItemId]: false }))}
+                          className={cx('flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold transition', !malo ? 'bg-ok/15 text-ok ring-1 ring-ok/40' : 'bg-white/[0.03] text-steel-500')}
+                        >
+                          <PackageCheck className="h-3.5 w-3.5" /> Vuelve al estante
                         </button>
-                        <span className="tnum w-7 text-center font-bold">{c}</span>
-                        <button className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] hover:bg-white/10" onClick={() => set(c + 1)}>
-                          <Plus className="h-3.5 w-3.5" />
+                        <button
+                          type="button"
+                          onClick={() => setDanado((x) => ({ ...x, [i.ventaItemId]: true }))}
+                          className={cx('flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold transition', malo ? 'bg-warn/15 text-warn ring-1 ring-warn/40' : 'bg-white/[0.03] text-steel-500')}
+                          data-testid="danado-devolucion"
+                        >
+                          <PackageX className="h-3.5 w-3.5" /> Dañado / vencido
                         </button>
                       </div>
-                    ) : (
-                      <span className="chip border-white/10 text-steel-500">Devuelto</span>
                     )}
                   </div>
                 );
@@ -224,27 +305,23 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
                     <button
                       key={m}
                       type="button"
-                      onClick={() => {
-                        setMotivo(m);
-                        setReingresa(!/dañado|vencido/i.test(m));
-                      }}
+                      onClick={() => elegirMotivo(m)}
                       className={cx('rounded-full px-3 py-1 text-xs font-bold transition', motivo === m ? 'bg-flame-500 text-ink-950' : 'bg-white/[0.04] text-steel-400 hover:text-steel-100')}
                     >
                       {m}
                     </button>
                   ))}
                 </div>
-                <input className="input" placeholder="O escribe el motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} />
+                <input className="input" placeholder="O escribe el motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} data-testid="motivo-devolucion" />
               </Field>
-              <div className="rounded-xl border border-white/[0.06]">
-                <Toggle checked={reingresa} onChange={setReingresa} label="Vuelve al inventario" hint="Apágalo si el producto está dañado o vencido (no se puede volver a vender)" />
-              </div>
 
               {/* 4. Cuánto y cómo se devuelve */}
               <div className="space-y-3 rounded-2xl border border-sky-400/25 bg-sky-400/[0.05] p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="font-bold text-sky-300">Se devuelve</p>
-                  <p className="tnum font-wide text-2xl text-white">{fmt(monto, moneda)}</p>
+                  <p className="font-bold text-sky-300">Dinero a devolver</p>
+                  <p className="tnum font-wide text-2xl text-white" data-testid="monto-devolucion">
+                    {fmt(monto, moneda)}
+                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="inline-flex rounded-lg bg-ink-950/60 p-0.5">
@@ -260,26 +337,17 @@ export function DevolucionModal({ onClose }: { onClose: () => void }) {
                     </button>
                   ))}
                 </div>
-                <p className="text-[11px] text-steel-500">Sale de tu caja y se descuenta en tu cierre.</p>
-              </div>
-
-              {/* 5. Supervisor */}
-              <div className="rounded-2xl border border-flame-500/30 bg-flame-500/[0.05] p-4">
-                <p className="mb-2 flex items-center gap-1.5 text-sm font-bold text-flame-300">
-                  <LockKeyhole className="h-4 w-4" /> Código del supervisor
-                </p>
-                <input
-                  className="input pin tnum text-center text-2xl tracking-[0.6em]"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={8}
-                  placeholder="••••"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                  onKeyDown={(e) => e.key === 'Enter' && listo && devolver.mutate()}
-                />
-                <p className="mt-2 text-[11px] text-steel-500">Lo escribe el dueño o el administrador de caja. Queda registrado quién autorizó.</p>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="chip border-ok/30 text-ok">
+                    <PackageCheck className="h-3 w-3" /> {vuelven} vuelve(n) al estante
+                  </span>
+                  {merma > 0 && (
+                    <span className="chip border-warn/30 text-warn">
+                      <PackageX className="h-3 w-3" /> {merma} a merma
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-steel-500">Sale de tu caja como «Dinero devuelto» y tu cierre lo descuenta. Queda registrado a tu nombre y administración recibe el aviso.</p>
               </div>
             </>
           )}
