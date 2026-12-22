@@ -29,7 +29,11 @@ interface Devolucion {
   reingresaStock: boolean;
   montoRef: number;
   montoTexto: string;
-  ticket: number;
+  ticket: number | null;
+  /** Los tickets de donde salió (una devolución sin ticket puede tocar varias ventas) */
+  tickets: string | null;
+  cliente: string | null;
+  tipos: Array<'producto' | 'membresia' | 'clase'>;
   cajero: string;
   /** Solo en las viejas (antes se pedía código de supervisor) */
   autorizo: string | null;
@@ -66,7 +70,7 @@ function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
             <thead>
               <tr>
                 <th><Th t={t} col="fecha" /></th>
-                <th>Productos devueltos</th>
+                <th>Qué se devolvió</th>
                 <th><Th t={t} col="cajero">Hizo · de dónde salió</Th></th>
                 <th>Entregado</th>
                 <th className="text-right"><Th t={t} col="monto" /></th>
@@ -76,8 +80,9 @@ function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
               {t.visibles.map((d) => (
                 <tr key={d.id}>
                   <td>
-                    <p className="font-bold text-steel-100">Ticket #{d.ticket}</p>
+                    <p className="font-bold text-steel-100">{d.tickets ? `Ticket ${d.tickets}` : `Devolución #${d.id}`}</p>
                     <p className="text-xs text-steel-500">{fechaHora(d.creadoEn)}</p>
+                    {d.cliente && <p className="text-xs text-steel-400">{d.cliente}</p>}
                   </td>
                   <td className="max-w-[320px]">
                     <p className="truncate text-steel-200">{d.items}</p>
@@ -85,6 +90,8 @@ function Devoluciones({ desde, hasta }: { desde: string; hasta: string }) {
                     <p className="flex flex-wrap gap-x-2 text-[11px] font-bold">
                       {d.vuelven > 0 && <span className="text-ok">{d.vuelven} volvió(eron) al estante</span>}
                       {d.merma > 0 && <span className="text-warn">{d.merma} a merma (dañado)</span>}
+                      {d.tipos.includes('membresia') && <span className="text-sky-300">plan anulado</span>}
+                      {d.tipos.includes('clase') && <span className="text-sky-300">se quitó de la clase</span>}
                     </p>
                   </td>
                   <td className="text-steel-400">
