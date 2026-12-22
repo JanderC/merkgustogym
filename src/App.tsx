@@ -10,6 +10,7 @@ import Finanzas from './pages/dueno/Finanzas';
 import Pagos from './pages/dueno/Pagos';
 import Inventario from './pages/dueno/Inventario';
 import PorPagar from './pages/dueno/PorPagar';
+import Rendimiento from './pages/dueno/Rendimiento';
 import TasasPage from './pages/dueno/Tasas';
 import Login from './pages/Login';
 import Pantalla from './pages/Pantalla';
@@ -115,6 +116,7 @@ export default function App() {
         <Route path="catalogo" element={<Protegido roles={DUENO}><Catalogo /></Protegido>} />
         <Route path="inventario" element={<Protegido roles={GESTION}><Inventario /></Protegido>} />
         <Route path="por-pagar" element={<Protegido roles={GESTION}><PorPagar /></Protegido>} />
+        <Route path="rendimiento" element={<Protegido roles={GESTION}><Rendimiento /></Protegido>} />
         <Route path="equipo" element={<Protegido roles={DUENO}><Equipo /></Protegido>} />
         <Route path="auditoria" element={<Protegido roles={DUENO}><Auditoria /></Protegido>} />
         <Route path="whatsapp" element={<Protegido roles={DUENO}><WhatsApp /></Protegido>} />

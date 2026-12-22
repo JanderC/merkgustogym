@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Award, Banknote, HandCoins, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShieldCheck, ShoppingCart, Store, Timer, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
+import { ArrowLeftRight, Award, Banknote, HandCoins, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShieldCheck, ShoppingCart, Store, Timer, TrendingUp, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -118,6 +118,7 @@ const panelNav: Array<{ grupo: string; items: ItemNav[] }> = [
       { to: '/panel/por-pagar', label: 'Lo que debemos', icon: HandCoins },
       { to: '/panel/ventas', label: 'Ventas', icon: Receipt },
       { to: '/panel/tasas', label: 'Tasas del día', icon: ArrowLeftRight },
+      { to: '/panel/rendimiento', label: 'Rendimiento', icon: TrendingUp },
       { to: '/panel/reportes', label: 'Reportes', icon: BarChart3 },
     ],
   },
