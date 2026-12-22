@@ -260,6 +260,7 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
   const [pagada, setPagada] = useState(true);
   const [metodo, setMetodo] = useState('efectivo');
   const [abono, setAbono] = useState('');
+  const [vence, setVence] = useState(sumarDias(hoyISO(), 15));
   const [nota, setNota] = useState('');
   const [soporte, setSoporte] = useState<string | null>(null);
   const buscarRef = useRef<HTMLInputElement>(null);
@@ -342,6 +343,7 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
             precioVenta: leerMonto(l.precio),
           })),
           pago: pagada ? { metodo: metodoOk, monto: abono ? leerMonto(abono) : null } : null,
+          vence: !pagada || (abono && leerMonto(abono) < total) ? vence || null : null,
           nota: nota || null,
           soporte,
         },
@@ -625,7 +627,14 @@ function CompraModal({ onClose, codigoInicial }: { onClose: () => void; codigoIn
             <p className="text-xs text-steel-500 sm:col-span-2">Se registra como egreso “Compra de mercancía” en finanzas. No afecta la caja de las cajeras.</p>
           </div>
         ) : (
-          <p className="mt-3 text-sm text-steel-400">La mercancía entra al inventario y la deuda queda en “Por pagar a proveedores” hasta que la abones.</p>
+          <p className="mt-3 text-sm text-steel-400">La mercancía entra al inventario y la deuda queda en “Lo que debemos” hasta que la abones.</p>
+        )}
+        {(!pagada || (abono.trim() !== '' && leerMonto(abono) < total)) && (
+          <div className="mt-4 max-w-xs">
+            <Field label="Hay que pagarle antes del" hint="El sistema avisa 3 días antes y cuando se vence.">
+              <input type="date" className="input" value={vence} onChange={(e) => setVence(e.target.value)} />
+            </Field>
+          </div>
         )}
       </div>
 

@@ -1,11 +1,11 @@
-import { ArrowLeftRight, Award, Banknote, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShieldCheck, ShoppingCart, Store, Timer, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
+import { ArrowLeftRight, Award, Banknote, HandCoins, BarChart3, Boxes, CalendarClock, CalendarDays, ClipboardList, DoorOpen, Dumbbell, Gauge, KeyRound, LogOut, Menu, MessageCircle, Monitor, Radio, Receipt, ScanFace, Settings, ShieldCheck, ShoppingCart, Store, Timer, UserCog, Users, Vault, Wallet, Warehouse, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { duracion } from '../lib/format';
 import { useIntegraciones, useTurno } from '../lib/hooks';
 import { TasaWidget } from './TasaWidget';
-import { AvisosCampana, type Aviso } from './Avisos';
+import { AvisosCampana, type Alerta, type Aviso } from './Avisos';
 import { api } from '../lib/api';
 import { cx } from './ui';
 
@@ -26,6 +26,16 @@ function CuentaMenu({ compact }: { compact?: boolean }) {
     </div>
   );
 }
+
+/** Lo vencido o por vencer de "Lo que debemos": queda fijo en la campanita hasta pagarlo. */
+const alertasAdmin = async (): Promise<Alerta[]> =>
+  (await api<Array<{ origen: string; id: number; acreedor: string; saldoTexto: string; concepto: string; dias: number | null; estado: string }>>('/por-pagar/alertas')).map((d) => ({
+    clave: `${d.origen}${d.id}`,
+    grave: d.estado === 'vencida',
+    titulo: d.estado === 'vencida' ? `Vencida: ${d.acreedor} · ${d.saldoTexto}` : `${d.dias === 0 ? 'Vence hoy' : d.dias === 1 ? 'Vence mañana' : `Vence en ${d.dias} días`}: ${d.acreedor} · ${d.saldoTexto}`,
+    detalle: d.estado === 'vencida' ? `${d.concepto} · hace ${-(d.dias ?? 0)} día(s)` : d.concepto,
+    enlace: '/panel/por-pagar',
+  }));
 
 // ═════════════════════════ MOSTRADOR (cajeras) ═════════════════════════
 const mostradorNav = [
@@ -105,6 +115,7 @@ const panelNav: Array<{ grupo: string; items: ItemNav[] }> = [
       { to: '/panel/cierres', label: 'Cierres de caja', icon: Vault },
       { to: '/panel/finanzas', label: 'Finanzas', icon: Wallet },
       { to: '/panel/pagos', label: 'Pagos', icon: Banknote },
+      { to: '/panel/por-pagar', label: 'Lo que debemos', icon: HandCoins },
       { to: '/panel/ventas', label: 'Ventas', icon: Receipt },
       { to: '/panel/tasas', label: 'Tasas del día', icon: ArrowLeftRight },
       { to: '/panel/reportes', label: 'Reportes', icon: BarChart3 },
@@ -234,7 +245,7 @@ export function PanelLayout() {
           </p>
           <div className="ml-auto flex items-center gap-3">
             <TasaWidget />
-            <AvisosCampana clave="admin" cargar={() => api<Aviso[]>('/avisos')} />
+            <AvisosCampana clave="admin" cargar={() => api<Aviso[]>('/avisos')} cargarAlertas={alertasAdmin} />
             <CuentaMenu />
           </div>
         </header>

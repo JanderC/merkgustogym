@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRight, Banknote, DoorOpen, PackageX, ScanFace, ShoppingBag, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Banknote, DoorOpen, HandCoins, PackageX, ScanFace, ShoppingBag, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { BarSerie } from '../../components/charts';
 import { Diferencia, Loading, PageHeader, Stat } from '../../components/ui';
@@ -26,7 +26,9 @@ interface Dashboard {
 
 export default function Resumen() {
   const { data: d, isLoading } = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/dashboard'), refetchInterval: 30_000 });
+  const { data: porPagar = [] } = useQuery({ queryKey: ['por-pagar-alertas'], queryFn: () => api<Array<{ estado: string; saldoRef: number }>>('/por-pagar/alertas'), refetchInterval: 5 * 60_000 });
   if (isLoading || !d) return <Loading />;
+  const vencidas = porPagar.filter((x) => x.estado === 'vencida');
   const h = d.hoy;
   const abiertos = h.turnos.filter((t) => t.estado === 'abierto');
   const horaPico = [...d.porHora].sort((a, b) => b.promedio - a.promedio)[0];
@@ -43,8 +45,25 @@ export default function Resumen() {
       </div>
 
       {/* Alertas que requieren al dueño */}
-      {(d.porRevisar.length > 0 || d.bioErrores > 0 || h.asistencia.alertas > 0 || d.stockBajo.length > 0) && (
+      {(d.porRevisar.length > 0 || d.bioErrores > 0 || h.asistencia.alertas > 0 || d.stockBajo.length > 0 || porPagar.length > 0) && (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {porPagar.length > 0 && (
+            <Link to="/panel/por-pagar" className="card card-hover flex items-center gap-3 p-4" data-testid="resumen-por-pagar">
+              <HandCoins className={vencidas.length ? 'h-5 w-5 text-bad' : 'h-5 w-5 text-warn'} />
+              <span className="flex-1 text-sm">
+                {vencidas.length > 0 ? (
+                  <>
+                    <b className="text-bad">{vencidas.length} cuenta(s) vencida(s)</b> · {money(vencidas.reduce((s, x) => s + x.saldoRef, 0))}
+                  </>
+                ) : (
+                  <>
+                    <b className="text-white">{porPagar.length} pago(s)</b> vencen pronto · {money(porPagar.reduce((s, x) => s + x.saldoRef, 0))}
+                  </>
+                )}
+              </span>
+              <ArrowRight className="h-4 w-4 text-steel-500" />
+            </Link>
+          )}
           {d.porRevisar.length > 0 && (
             <Link to="/panel/cierres" className="card card-hover flex items-center gap-3 p-4">
               <AlertTriangle className="h-5 w-5 text-warn" />
