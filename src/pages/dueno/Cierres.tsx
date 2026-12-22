@@ -10,6 +10,7 @@ import { duracion, fechaHora, hoyISO, hora, money, moneySigned, sumarDias } from
 import { fmt, INFO, type Moneda } from '../../lib/monedas';
 import { esc, imprimir, tabla } from '../../lib/imprimir';
 import type { Movimiento, ResumenTurno } from '../../lib/types';
+import { CierreDelDia } from './CierreDia';
 
 interface VentaTurno {
   id: string;
@@ -309,6 +310,7 @@ export function TurnoDrawer({ id, onClose }: { id: string; onClose: () => void }
 }
 
 export default function Cierres() {
+  const [vista, setVista] = useState<'dia' | 'turnos'>('dia');
   const [desde, setDesde] = useState(sumarDias(hoyISO(), -6));
   const [hasta, setHasta] = useState(hoyISO());
   const [estado, setEstado] = useState<'' | 'abierto' | 'cerrado' | 'revisado'>('');
@@ -345,6 +347,18 @@ export default function Cierres() {
       >
         Lo esperado contra lo que cada cajera entregó, por método y por moneda. El Excel trae el resumen de cada turno, el arqueo por método, los totales, las ventas y los movimientos de las fechas elegidas.
       </PageHeader>
+      <div className="mb-5">
+        <Tabs
+          value={vista}
+          onChange={setVista}
+          items={[
+            { value: 'dia' as const, label: 'Hoja del día' },
+            { value: 'turnos' as const, label: 'Turno por turno' },
+          ]}
+        />
+      </div>
+      {vista === 'dia' && <CierreDelDia />}
+      <div className={vista === 'dia' ? 'hidden' : undefined}>
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <Field label="Desde">
           <input type="date" className="input" value={desde} onChange={(e) => setDesde(e.target.value)} />
@@ -424,6 +438,7 @@ export default function Cierres() {
             <Paginacion t={tb} />
           </div>
         )}
+      </div>
       </div>
       {abierto && <TurnoDrawer id={abierto} onClose={() => setAbierto(null)} />}
     </div>
