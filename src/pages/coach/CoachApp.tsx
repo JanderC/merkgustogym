@@ -65,7 +65,7 @@ interface InicioCoach {
   hoy: ClaseCoach[];
   semana: ClaseCoach[];
   clientes: { total: number; alDia: number; vencen: number; ausentes: number; sinRutina: number; entrenaronSemana: number };
-  personalizados?: { alDia: number; vencen: number; vencidos: number; deben: number; sinPago: number };
+  personalizados?: { pagados: number; deben: number; sinPago: number };
   alertas: Array<{ id: string; nombre: string; tieneFoto: boolean; alertas: Alerta[] }>;
 }
 
@@ -93,15 +93,15 @@ function Inicio() {
         <Cifra valor={c.vencen + c.ausentes} etiqueta="necesitan atención" color={c.vencen + c.ausentes ? 'text-warn' : 'text-steel-300'} to="/coach/clientes?filtro=alertas" />
       </div>
 
-      {data.personalizados && data.personalizados.alDia + data.personalizados.vencen + data.personalizados.vencidos + data.personalizados.deben > 0 && (
+      {data.personalizados && data.personalizados.pagados + data.personalizados.deben + data.personalizados.sinPago > 0 && (
         <Link to="/coach/personalizados" className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-flame-500/25 bg-flame-500/[0.05] p-4 transition hover:bg-flame-500/[0.09]">
           <Award className="h-6 w-6 text-flame-400" />
           <span className="min-w-0 flex-1">
             <span className="block font-display font-extrabold text-white">Tus personalizados</span>
             <span className="text-sm text-steel-300">
-              <b className="text-ok">{data.personalizados.alDia} pagaron</b>
-              {data.personalizados.vencen > 0 && <> · <b className="text-warn">{data.personalizados.vencen} vencen pronto</b></>}
-              {data.personalizados.vencidos + data.personalizados.deben > 0 && <> · <b className="text-bad">{data.personalizados.vencidos + data.personalizados.deben} por cobrar</b></>}
+              <b className="text-ok">{data.personalizados.pagados} pagaron</b>
+              {data.personalizados.deben > 0 && <> · <b className="text-sky-300">{data.personalizados.deben} deben</b></>}
+              {data.personalizados.sinPago > 0 && <> · <b className="text-warn">{data.personalizados.sinPago} no han pagado</b></>}
             </span>
           </span>
           <span className="text-xs font-bold text-flame-400">Ver quién pagó y lo que te toca →</span>

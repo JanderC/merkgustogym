@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, CalendarPlus, Gift, HandCoins, Pencil, Receipt, RefreshCw, Search, Snowflake, UserPlus, UserX, UserCheck, UserCog } from 'lucide-react';
+import { Award, CalendarPlus, Gift, HandCoins, Pencil, Receipt, RefreshCw, Search, Snowflake, Trash2, UserPlus, UserX, UserCheck, UserCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -9,7 +9,7 @@ import { fecha, fechaHora, hace, hoyISO, money } from '../lib/format';
 import { useCatalogo } from '../lib/hooks';
 import { fmt } from '../lib/monedas';
 import type { MembresiaCliente, PersonalizadoSocio, SocioDetalle, SocioLista } from '../lib/types';
-import { AsignarPersonalizadoModal, CambiarEntrenadorPzModal, CorregirCobroPzModal, EditarMembresiaModal, EditarPersonalizadoModal } from './AjustesAdmin';
+import { AsignarPersonalizadoModal, CambiarEntrenadorPzModal, CorregirCobroPzModal, EditarMembresiaModal, QuitarSinCobroModal } from './AjustesAdmin';
 import { DatosRapidos, datosOk, EstadoLector } from './ClienteNuevo';
 import { EstadoPz } from '../pages/cajero/Personalizados';
 import { FotoCaptura } from './FotoCaptura';
@@ -236,9 +236,9 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
   const [editar, setEditar] = useState(false);
   const [cortesia, setCortesia] = useState(false);
   const [editMem, setEditMem] = useState<MembresiaCliente | null>(null);
-  const [editPz, setEditPz] = useState<PersonalizadoSocio | null>(null);
-  const [cobroPz, setCobroPz] = useState<{ p: PersonalizadoSocio; x: NonNullable<PersonalizadoSocio['periodos']>[number] } | null>(null);
-  const [entPz, setEntPz] = useState<{ p: PersonalizadoSocio; x: NonNullable<PersonalizadoSocio['periodos']>[number] } | null>(null);
+  const [quitarPz, setQuitarPz] = useState<{ p: PersonalizadoSocio; x: PersonalizadoSocio['periodos'][number] } | null>(null);
+  const [cobroPz, setCobroPz] = useState<{ p: PersonalizadoSocio; x: PersonalizadoSocio['periodos'][number] } | null>(null);
+  const [entPz, setEntPz] = useState<{ p: PersonalizadoSocio; x: PersonalizadoSocio['periodos'][number] } | null>(null);
   const [asignarPz, setAsignarPz] = useState(false);
   const { data: s, isLoading } = useQuery({
     queryKey: ['socio', socioId],
@@ -405,45 +405,46 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-steel-100">Con {p.entrenador}</p>
                     <p className="text-xs text-steel-500">
-                      {p.estadoTexto}
+                      {p.estado === 'pagado' ? `Pagado · ${p.entrenador} todavía no ha cobrado` : p.estado === 'debe' ? p.estadoTexto : `${p.entrenador} ya cobró: no ha pagado uno nuevo`}
+                      {p.pendienteTexto && <b className="text-steel-300"> · {p.pendienteTexto}</b>}
                     </p>
                   </div>
                   <EstadoPz estado={p.estado} />
-                  {p.estado !== 'debe' && (
+                  {p.estado === 'sin_pago' && (
                     <Link to={`/mostrador?cliente=${s.id}&personalizado=${p.entrenadorId}`} className="btn-ghost btn-sm">
-                      Renovar
+                      Cobrar
                     </Link>
                   )}
                   </div>
-                  {/* Cada personalizado con su inicio y su vencimiento, como las membresías */}
-                  <div className="mt-3 space-y-2 border-t border-white/[0.06] pt-3">
-                    {(p.periodos ?? []).map((x) => (
-                      <div key={x.id} className="flex items-center gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm text-steel-200">
-                            Inicio <b className="text-white">{fecha(x.fechaInicio)}</b> → Vence <b className="text-white">{fecha(x.fechaFin)}</b>
-                          </p>
-                          <p className="text-xs text-steel-500">{x.sinCobro ? 'Registrado sin cobro' : `${x.duracion} · pagó el ${fechaHora(x.fecha)}${x.ticket ? ` · ticket #${x.ticket}` : ''}`}</p>
+                  {/* Lo pagado que el entrenador todavía no cobra (sin fechas) */}
+                  {p.pendientes.length > 0 && (
+                    <div className="mt-3 space-y-2 border-t border-white/[0.06] pt-3">
+                      {p.pendientes.map((x) => (
+                        <div key={x.id} className="flex flex-wrap items-center gap-3" data-testid="pz-pagado">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm text-steel-200">{x.sinCobro ? 'Registrado sin cobro' : <>Pagado{x.ticket ? <> · ticket #{x.ticket}</> : null}</>}</p>
+                            <p className="text-xs text-steel-500">el {fechaHora(x.fecha)}</p>
+                          </div>
+                          {x.precioTexto && !x.sinCobro && <span className="tnum text-sm text-steel-400">{x.precioTexto}</span>}
+                          {gestion && !x.sinCobro && (
+                            <button className="btn-ghost btn-sm" onClick={() => setCobroPz({ p, x })} title="Corregir lo que se cobró (marcaron el precio que no era)">
+                              <Receipt className="h-4 w-4" /> Corregir cobro
+                            </button>
+                          )}
+                          {gestion && (
+                            <button className="btn-ghost btn-sm" onClick={() => setEntPz({ p, x })} title="La cajera eligió el entrenador que no era">
+                              <UserCog className="h-4 w-4" /> Entrenador
+                            </button>
+                          )}
+                          {gestion && x.sinCobro && (
+                            <button className="btn-ghost btn-sm" onClick={() => setQuitarPz({ p, x })} title="Se registró por error">
+                              <Trash2 className="h-4 w-4" /> Quitar
+                            </button>
+                          )}
                         </div>
-                        {x.precioTexto && !x.sinCobro && <span className="tnum text-sm text-steel-400">{x.precioTexto}</span>}
-                        {gestion && !x.sinCobro && (
-                          <button className="btn-ghost btn-sm" onClick={() => setCobroPz({ p, x })} title="Corregir lo que se cobró (ej. marcaron mes y pagó la semana)">
-                            <Receipt className="h-4 w-4" /> Corregir cobro
-                          </button>
-                        )}
-                        {gestion && (
-                          <button className="btn-ghost btn-sm" onClick={() => setEntPz({ p, x })} title="La cajera eligió el entrenador que no era">
-                            <UserCog className="h-4 w-4" /> Entrenador
-                          </button>
-                        )}
-                        {gestion && (
-                          <button className="btn-ghost btn-sm" onClick={() => setEditPz({ ...p, sinCobro: x.sinCobro, ultimo: { id: x.id, fechaInicio: x.fechaInicio, fechaFin: x.fechaFin } })} title="Cambiar fechas (no pasa por caja)">
-                            <Pencil className="h-4 w-4" /> Editar
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -489,7 +490,7 @@ export function SocioDrawer({ socioId, onClose, onCobrar }: { socioId: string; o
       </Drawer>
       {editar && <SocioForm socio={s} onClose={() => setEditar(false)} />}
       {editMem && <EditarMembresiaModal socioId={s.id} m={editMem} otras={s.membresias} onClose={() => setEditMem(null)} onDone={refrescar} />}
-      {editPz && <EditarPersonalizadoModal p={editPz} onClose={() => setEditPz(null)} onDone={refrescar} />}
+      {quitarPz && <QuitarSinCobroModal id={quitarPz.x.id} cliente={nombre} entrenador={quitarPz.p.entrenador} onClose={() => setQuitarPz(null)} onDone={refrescar} />}
       {entPz && <CambiarEntrenadorPzModal p={entPz.p} x={entPz.x} onClose={() => setEntPz(null)} onDone={refrescar} />}
       {cobroPz && <CorregirCobroPzModal p={cobroPz.p} x={cobroPz.x} onClose={() => setCobroPz(null)} onDone={refrescar} />}
       {asignarPz && <AsignarPersonalizadoModal socioInicial={{ id: s.id, nombre, tieneFoto: !!s.foto, codigo: s.codigo }} onClose={() => setAsignarPz(false)} />}

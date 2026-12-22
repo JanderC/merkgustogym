@@ -73,9 +73,9 @@ export function imprimirCierre(t: ResumenTurno & { ventas: VentaTurno[]; movimie
   </div>
   <h2>Arqueo por método y moneda</h2>
   ${tabla(
-    ['Método', 'Moneda', 'Fondo', 'Cobrado', 'Vueltos', 'Ingresos', 'Gastos', 'Esperado', 'Entregó', 'Diferencia'],
-    t.metodos.map((m) => [m.nombre, m.moneda, fmt(m.fondo, m.moneda), fmt(m.cobrado, m.moneda), fmt(m.vueltos, m.moneda), fmt(m.ingresos, m.moneda), fmt(m.egresos, m.moneda), fmt(m.esperado, m.moneda), abierto ? '—' : fmt(m.declarado, m.moneda), abierto ? '—' : fmt(m.diferencia, m.moneda)]),
-    [2, 3, 4, 5, 6, 7, 8, 9],
+    ['Método', 'Moneda', 'Fondo', 'Cobrado', 'Vueltos', 'Ingresos', 'Gastos', 'Personalizados (aparte)', 'Esperado', 'Entregó', 'Diferencia'],
+    t.metodos.map((m) => [m.nombre, m.moneda, fmt(m.fondo, m.moneda), fmt(m.cobrado, m.moneda), fmt(m.vueltos, m.moneda), fmt(m.ingresos, m.moneda), fmt(m.egresos, m.moneda), m.personalizados ? `−${fmt(m.personalizados, m.moneda)}` : '—', fmt(m.esperado, m.moneda), abierto ? '—' : fmt(m.declarado, m.moneda), abierto ? '—' : fmt(m.diferencia, m.moneda)]),
+    [2, 3, 4, 5, 6, 7, 8, 9, 10],
   )}
   ${
     t.movimientos.length
@@ -215,6 +215,7 @@ export function TurnoDrawer({ id, onClose }: { id: string; onClose: () => void }
                     {m.nombre} <span className="text-steel-500">{INFO[m.moneda].simbolo}</span>
                     {m.fondo > 0 && <span className="block text-[11px] font-normal text-steel-500">+ fondo {fmt(m.fondo, m.moneda)}</span>}
                     {m.ingresos > 0 && <span className="block text-[11px] font-normal text-ok">+ ingresos {fmt(m.ingresos, m.moneda)}</span>}
+                    {!!m.personalizados && <span className="block text-[11px] font-normal text-flame-300">− personalizados {fmt(m.personalizados, m.moneda)} (aparte)</span>}
                   </td>
                   <td className="tnum text-right text-steel-300">{fmt(m.cobrado, m.moneda)}</td>
                   <td className="tnum text-right text-steel-500">{m.vueltos ? `−${fmt(m.vueltos, m.moneda)}` : '—'}</td>
@@ -230,6 +231,18 @@ export function TurnoDrawer({ id, onClose }: { id: string; onClose: () => void }
             </tbody>
           </table>
         </div>
+        {t.metodos.some((m) => m.personalizados) && (
+          <p className="mt-3 rounded-xl border border-flame-500/20 bg-flame-500/[0.05] p-3 text-sm text-steel-300" data-testid="aviso-pz-turno">
+            🤝 Personalizados cobrados en este turno:{' '}
+            <b className="text-flame-200">
+              {t.metodos
+                .filter((m) => m.personalizados)
+                .map((m) => `${fmt(m.personalizados!, m.moneda)} ${m.nombre}`)
+                .join(' · ')}
+            </b>
+            . Se apartan para los entrenadores: <b className="text-white">no entran en este cierre</b>.
+          </p>
+        )}
         {t.notaCajero && <p className="mt-4 rounded-xl bg-white/[0.03] p-3 text-sm text-steel-300">📝 {t.cajero}: “{t.notaCajero}”</p>}
 
         {t.movimientos.length > 0 && (

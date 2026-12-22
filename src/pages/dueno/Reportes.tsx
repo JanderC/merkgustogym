@@ -134,8 +134,8 @@ export default function Reportes() {
     ${
       r.personalizados.length
         ? `<h2>Personalizados pagados (${r.personalizados.length})</h2>${tabla(
-            ['Fecha', 'Ticket', 'Cliente', 'Entrenador', 'Periodo', 'Desde', 'Hasta', 'Pagó'],
-            r.personalizados.map((p) => [fechaHora(p.fecha), `#${p.ticket}`, p.cliente, p.entrenador, p.periodo, fecha(p.desde), fecha(p.hasta), `${p.precioTexto}${p.debe ? ' (debe)' : ''}`]),
+            ['Fecha', 'Ticket', 'Cliente', 'Entrenador', 'Pagó', 'Entrenador cobró'],
+            r.personalizados.map((p) => [fechaHora(p.fecha), `#${p.ticket}`, p.cliente, p.entrenador, `${p.precioTexto}${p.debe ? ' (debe)' : ''}`, p.pagadoEntrenador ? 'Sí' : 'No']),
             [7],
           )}${tabla(
             ['Entrenador', 'Personalizados', 'Total'],
@@ -411,8 +411,6 @@ export default function Reportes() {
                       <th>Fecha</th>
                       <th>Cliente</th>
                       <th>Entrenador</th>
-                      <th>Periodo</th>
-                      <th>Pagado del … al …</th>
                       <th className="text-right">Pagó</th>
                       <th>Al entrenador</th>
                     </tr>
@@ -425,15 +423,11 @@ export default function Reportes() {
                         </td>
                         <td className="font-bold text-steel-100">{p.cliente}</td>
                         <td className="text-steel-300">{p.entrenador}</td>
-                        <td className="text-steel-400">{p.periodo}</td>
-                        <td className="text-steel-400">
-                          {fecha(p.desde)} → {fecha(p.hasta)}
-                        </td>
                         <td className="tnum text-right font-bold text-white">
                           {p.precioTexto}
                           {p.debe && <span className="block text-[11px] font-normal text-sky-300">debe saldo</span>}
                         </td>
-                        <td>{p.pagadoEntrenador ? <span className="chip border-ok/30 text-ok">Pagado</span> : <span className="chip border-warn/30 text-warn">Por pagar</span>}</td>
+                        <td>{p.pagadoEntrenador ? <span className="chip border-ok/30 text-ok">Ya cobró</span> : <span className="chip border-warn/30 text-warn">Por cobrar</span>}</td>
                       </tr>
                     ))}
                   </tbody>

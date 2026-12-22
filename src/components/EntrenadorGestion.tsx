@@ -27,7 +27,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
-import { fecha, fechaHora, hace, hoyISO, hora, sumarDias } from '../lib/format';
+import { fechaHora, hace, hoyISO, hora, sumarDias } from '../lib/format';
 import type { BioEstado, EntrenadorHoy, EstadoPersonalizado, Horario, TipoMarcacion } from '../lib/types';
 import { EstadoPz } from '../pages/cajero/Personalizados';
 import { INFO, leerMonto, MONEDAS, type Moneda } from '../lib/monedas';
@@ -356,13 +356,13 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
             />
             {f.pzActivo && (
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <Field label="Precio por mes *">
+                <Field label="Precio del personalizado *">
                   <div className="flex gap-2">
                     <input className="input tnum flex-1" inputMode="decimal" placeholder="Ej.: 40" value={f.pzPrecio} onChange={(ev) => setF({ ...f, pzPrecio: ev.target.value })} />
                     <Tabs value={f.pzMoneda} onChange={(v) => setF({ ...f, pzMoneda: v })} items={MONEDAS.map((x) => ({ value: x, label: INFO[x].simbolo }))} />
                   </div>
                 </Field>
-                <Field label="Precio por semana" hint="Opcional. Vacío = solo cobra por mes.">
+                <Field label="Otro precio" hint="Opcional (ej. el más corto). Sin fechas: el cliente queda pagado hasta que el entrenador cobre.">
                   <input className="input tnum" inputMode="decimal" placeholder="Ej.: 12" value={f.pzSemanal} onChange={(ev) => setF({ ...f, pzSemanal: ev.target.value })} />
                 </Field>
                 {f.pagoTipo === 'ninguno' && (
@@ -376,14 +376,6 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
                   <div className="space-y-2">
                     {otros.map((o, i) => (
                       <div key={i} className="flex flex-wrap items-center gap-2">
-                        <Tabs
-                          value={o.periodo}
-                          onChange={(v) => setOtros((xs) => xs.map((x, j) => (j === i ? { ...x, periodo: v } : x)))}
-                          items={[
-                            { value: 'meses', label: 'Por mes' },
-                            { value: 'semanas', label: 'Por semana' },
-                          ]}
-                        />
                         <input className="input tnum w-32" inputMode="decimal" placeholder="Precio" value={o.precio} onChange={(ev) => setOtros((xs) => xs.map((x, j) => (j === i ? { ...x, precio: ev.target.value } : x)))} />
                         <input className="input w-40" placeholder="Nombre (opcional)" maxLength={30} value={o.nombre} onChange={(ev) => setOtros((xs) => xs.map((x, j) => (j === i ? { ...x, nombre: ev.target.value } : x)))} />
                         <button type="button" className="rounded-lg p-2 text-steel-500 hover:text-bad" onClick={() => setOtros((xs) => xs.filter((_, j) => j !== i))} title="Quitar">
@@ -399,9 +391,9 @@ export function EntrenadorEditor({ e, onClose, onGuardado }: { e: Entrenador | n
                   )}
                 </div>
                 <p className="rounded-xl bg-ink-950/50 p-3 text-sm text-steel-300 sm:col-span-2">
-                  Lo que pagan sus clientes de personalizado es <b className="text-flame-300">todo del entrenador</b>: no suma a las cuentas del gimnasio. Se cobra en caja y se le entrega en Entrenadores › Pagos.
+                  Lo que pagan sus clientes de personalizado es <b className="text-flame-300">del entrenador</b>: se cobra en caja, se aparta en su sobre (no entra al cierre ni a las cuentas del gimnasio) y se le entrega cuando cobra en Entrenadores › Pagos.
                 </p>
-                {!pzOk && <p className="text-xs text-warn sm:col-span-2">Escribe el precio por mes.</p>}
+                {!pzOk && <p className="text-xs text-warn sm:col-span-2">Escribe el precio del personalizado.</p>}
               </div>
             )}
           </div>
@@ -644,10 +636,10 @@ export function FichaEntrenador({ e, hoy, onClose, onEditar }: { e: Entrenador; 
   // Sus personalizados: quién está al día, por vencer, vencido o debe
   const { data: pz } = useQuery({
     queryKey: ['personalizados', 'ficha', e.id],
-    queryFn: () => api<{ filas: Array<{ socioId: string; nombre: string; estado: EstadoPersonalizado; estadoTexto: string; hasta: string | null; semana?: { semana: number; de: number } | null; ultimoPago: { fecha: string; precioTexto: string } | null }> }>('/personalizados', { query: { entrenadorId: e.id } }),
+    queryFn: () => api<{ filas: Array<{ socioId: string; nombre: string; estado: EstadoPersonalizado; estadoTexto: string; pendienteTexto: string | null; ultimoPago: { fecha: string } | null }> }>('/personalizados', { query: { entrenadorId: e.id } }),
     enabled: Number(e.personalizadoPrecio ?? 0) > 0,
   });
-  const pzFilas = (pz?.filas ?? []).filter((f) => f.estado !== 'sin_pago');
+  const pzFilas = pz?.filas ?? [];
   const pzCuenta = (...es: EstadoPersonalizado[]) => pzFilas.filter((f) => es.includes(f.estado)).length;
 
   const activar = useMutation({
@@ -702,14 +694,13 @@ export function FichaEntrenador({ e, hoy, onClose, onEditar }: { e: Entrenador; 
         <Dato n={mes?.ausencias ?? '—'} t="Ausencias" alerta={!!mes?.ausencias} />
       </div>
 
-      {Number(e.personalizadoPrecio ?? 0) > 0 && (
+      {(Number(e.personalizadoPrecio ?? 0) > 0 || pzFilas.length > 0) && (
         <>
           <p className="label mt-6">Personalizados ({pzFilas.length})</p>
           <div className="mb-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
-            <span className="chip border-ok/30 text-ok">{pzCuenta('al_dia', 'por_empezar')} al día</span>
-            {pzCuenta('vence') > 0 && <span className="chip border-warn/30 text-warn">{pzCuenta('vence')} vencen pronto</span>}
-            {pzCuenta('vencido') > 0 && <span className="chip border-bad/30 text-bad">{pzCuenta('vencido')} vencidos</span>}
+            <span className="chip border-ok/30 text-ok">{pzCuenta('pagado')} pagados</span>
             {pzCuenta('debe') > 0 && <span className="chip border-sky-400/30 text-sky-300">{pzCuenta('debe')} deben</span>}
+            {pzCuenta('sin_pago') > 0 && <span className="chip border-warn/30 text-warn">{pzCuenta('sin_pago')} no han pagado</span>}
           </div>
           {!pzFilas.length ? (
             <p className="text-sm text-steel-500">Todavía no tiene clientes de personalizado.</p>
@@ -719,12 +710,7 @@ export function FichaEntrenador({ e, hoy, onClose, onEditar }: { e: Entrenador; 
                 <div key={f.socioId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
                   <span className="min-w-0 flex-1 truncate font-bold text-steel-100">{f.nombre}</span>
                   <EstadoPz estado={f.estado} />
-                  <span className="w-full text-xs text-steel-500 sm:w-auto">
-                    {f.estadoTexto}
-                    {f.hasta && f.estado !== 'vencido' && ` · hasta ${fecha(f.hasta)}`}
-                    {f.semana && ` · semana ${f.semana.semana} de ${f.semana.de}`}
-                    {f.ultimoPago && ` · pagó ${fecha(f.ultimoPago.fecha)} (${f.ultimoPago.precioTexto})`}
-                  </span>
+                  {f.pendienteTexto && <span className="tnum text-xs text-steel-400">{f.pendienteTexto}</span>}
                 </div>
               ))}
             </div>

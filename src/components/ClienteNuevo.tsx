@@ -10,7 +10,7 @@ import { ArrowLeft, ArrowRight, Award, Camera, CheckCircle2, Loader2, Power, Sca
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
-import { fecha, fechaDia, finPlan, hoyISO, periodoPersonalizado, sumarDias } from '../lib/format';
+import { fecha, fechaDia, finPlan, hoyISO, sumarDias } from '../lib/format';
 import { fmt, type Moneda } from '../lib/monedas';
 import { useCatalogo, useTurno } from '../lib/hooks';
 import type { EntrenadorPersonalizado, Plan, SocioDetalle } from '../lib/types';
@@ -22,9 +22,13 @@ import { Avatar, cx, Field, Modal } from './ui';
 
 const PASOS = ['Datos', 'Plan', 'Rostro', 'Cobro'] as const;
 
-type Pz = { ent: EntrenadorPersonalizado; periodo: 'meses' | 'semanas'; cantidad: number };
-const precioPz = (p: Pz) => (p.periodo === 'meses' ? p.ent.mensual : (p.ent.semanal ?? p.ent.mensual)) * p.cantidad;
-const rangoPz = (p: Pz) => periodoPersonalizado({ tipoDuracion: p.periodo, cantidad: p.cantidad }, hoyISO());
+/** Personalizado sin fechas: con quién y cuál de sus precios (null = todavía no se escogió) */
+type Pz = { ent: EntrenadorPersonalizado; precio: number | null };
+const precioPz = (p: Pz) => p.precio ?? 0;
+const preciosDe = (e: EntrenadorPersonalizado) => {
+  const base = e.tarifas?.length ? e.tarifas.map((t) => ({ precio: t.precio, nombre: t.nombre })) : [{ precio: e.mensual, nombre: null }, ...(e.semanal ? [{ precio: e.semanal, nombre: null }] : [])];
+  return base.filter((x, i) => x.precio > 0 && base.findIndex((y) => y.precio === x.precio) === i).sort((a, b) => a.precio - b.precio);
+};
 
 interface Datos {
   nombre: string;
@@ -44,7 +48,8 @@ export interface VentaHecha {
   deuda: { id: number; saldo: number; texto: string } | null;
   items: Array<{ descripcion: string; cantidad: number; precio: string }>;
   membresias: Array<{ plan: string; fechaInicio: string; fechaFin: string; personas: number }>;
-  personalizados?: Array<{ entrenador: string; fechaInicio: string; fechaFin: string }>;
+  /** Sin fechas: se aparta en el sobre del entrenador */
+  personalizados?: Array<{ entrenador: string; precioTexto: string; apartar?: boolean }>;
   clases?: Array<{ nombre: string; dia: string; hora: string; personas?: number; sinCliente?: boolean }>;
 }
 
@@ -182,7 +187,7 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
           socioId: cliente!.id,
           items: [
             ...(plan ? [{ tipo: 'membresia', id: plan.id, acompanantes: acomp.map((a) => a.id), ...(inicio !== hoyISO() && { inicio }) }] : []),
-            ...(pz ? [{ tipo: 'personalizado', entrenadorId: pz.ent.id, periodo: pz.periodo, cantidad: pz.cantidad }] : []),
+            ...(pz ? [{ tipo: 'personalizado', entrenadorId: pz.ent.id, precio: pz.precio }] : []),
           ],
           ...p,
         },
@@ -336,15 +341,13 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
                     <button
                       key={e.id}
                       type="button"
-                      onClick={() => setPz(sel ? null : { ent: e, periodo: 'meses', cantidad: 1 })}
+                      onClick={() => setPz(sel ? null : { ent: e, precio: preciosDe(e).length === 1 ? preciosDe(e)[0]!.precio : null })}
                       className={cx('flex items-center gap-3 rounded-xl border p-3 text-left transition', sel ? 'border-flame-500/70 bg-flame-500/10 ring-2 ring-flame-500/30' : 'border-white/[0.08] hover:border-white/20')}
                     >
                       <EntrenadorAvatar e={e} size={40} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-bold text-steel-100">{e.nombre}</span>
-                        <span className="block text-xs text-steel-500">
-                          {fmt(e.mensual, e.moneda)} al mes{e.semanal ? ` · ${fmt(e.semanal, e.moneda)} semana` : ''}
-                        </span>
+                        <span className="block text-xs text-steel-500">{preciosDe(e).map((x) => fmt(x.precio, e.moneda)).join(' · ')}</span>
                       </span>
                       {sel && <CheckCircle2 className="h-5 w-5 shrink-0 text-flame-500" />}
                     </button>
@@ -352,34 +355,19 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
                 })}
               </div>
               {pz && (
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <div className="inline-flex rounded-lg bg-ink-950/60 p-0.5 text-xs font-bold">
-                    {(['meses', 'semanas'] as const).map((per) => (
-                      <button
-                        key={per}
-                        type="button"
-                        disabled={per === 'semanas' && !pz.ent.semanal}
-                        onClick={() => setPz({ ...pz, periodo: per, cantidad: 1 })}
-                        className={cx('rounded-md px-3 py-1.5 disabled:opacity-30', pz.periodo === per ? 'bg-flame-500 text-ink-950' : 'text-steel-400')}
-                      >
-                        {per === 'meses' ? 'Por mes' : 'Por semana'}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button type="button" className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] hover:bg-white/10" onClick={() => setPz({ ...pz, cantidad: Math.max(1, pz.cantidad - 1) })}>
-                      −
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-steel-400">{pz.precio === null ? '¿Cuál precio paga?' : 'Precio:'}</span>
+                  {preciosDe(pz.ent).map((x) => (
+                    <button
+                      key={x.precio}
+                      type="button"
+                      onClick={() => setPz({ ...pz, precio: x.precio })}
+                      className={cx('rounded-md border px-3 py-1.5 text-xs font-bold', pz.precio === x.precio ? 'border-flame-500 bg-flame-500 text-ink-950' : 'border-white/10 text-steel-300 hover:border-white/25')}
+                    >
+                      {fmt(x.precio, pz.ent.moneda)}
+                      {x.nombre && <span className="font-normal"> · {x.nombre}</span>}
                     </button>
-                    <span className="tnum w-24 text-center text-sm font-bold">
-                      {pz.cantidad} {pz.periodo === 'meses' ? (pz.cantidad === 1 ? 'mes' : 'meses') : pz.cantidad === 1 ? 'semana' : 'semanas'}
-                    </span>
-                    <button type="button" className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] hover:bg-white/10" onClick={() => setPz({ ...pz, cantidad: Math.min(12, pz.cantidad + 1) })}>
-                      +
-                    </button>
-                  </div>
-                  <span className="text-sm text-steel-300">
-                    {fmt(precioPz(pz), pz.ent.moneda)} · del {fechaDia(rangoPz(pz).inicio)} al <b className="text-flame-300">{fechaDia(rangoPz(pz).fin)}</b>
-                  </span>
+                  ))}
                 </div>
               )}
             </div>
@@ -394,7 +382,7 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
               </button>
               <button
                 className="btn-primary"
-                disabled={!hayCobro || (!!plan && acomp.length !== plan.personas - 1) || guardar.isPending}
+                disabled={!hayCobro || (!!plan && acomp.length !== plan.personas - 1) || (!!pz && pz.precio === null) || guardar.isPending}
                 onClick={() => (plan?.accesoLector ? setPaso(2) : guardar.mutate())}
               >
                 {plan?.accesoLector ? 'Siguiente: rostro' : 'Registrar e ir a cobrar'} <ArrowRight className="h-4 w-4" />
@@ -418,7 +406,7 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
                 )}
                 {pz && (
                   <p className="text-sm text-flame-300">
-                    Personalizado con {pz.ent.nombre} · {pz.cantidad} {pz.periodo === 'meses' ? (pz.cantidad === 1 ? 'mes' : 'meses') : pz.cantidad === 1 ? 'semana' : 'semanas'}
+                    Personalizado con {pz.ent.nombre} · {fmt(precioPz(pz), pz.ent.moneda)}
                   </p>
                 )}
                 {acomp.length > 0 && <p className="text-xs text-steel-500">+ {acomp.map((a) => a.nombre).join(', ')}</p>}
@@ -437,7 +425,7 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
                 <p className="flex items-center gap-2 font-bold text-steel-100">
                   <Award className="h-4 w-4 text-flame-400" /> Personalizado: {fmt(precioPz(pz), pz.ent.moneda)}
                 </p>
-                <p className="mt-1 font-bold text-flame-300">Del {fechaDia(rangoPz(pz).inicio)} al {fechaDia(rangoPz(pz).fin)}</p>
+                <p className="mt-1 text-xs text-steel-400">Se aparta en el sobre de {pz.ent.nombre}: no entra en el cierre de caja.</p>
               </div>
             )}
             <div className="rounded-2xl border border-white/[0.06] p-4">
@@ -486,7 +474,8 @@ export function ClienteNuevo({ onClose, nombreInicial = '' }: { onClose: () => v
           )}
           {venta?.personalizados?.map((p, i) => (
             <p key={i} className="mx-auto mt-3 max-w-md rounded-xl border border-flame-500/25 bg-flame-500/[0.07] p-3 text-sm text-flame-200">
-              Personalizado con {p.entrenador} del {fecha(p.fechaInicio)} al {fechaDia(p.fechaFin)} — ya aparece en su app
+              Personalizado con {p.entrenador}: {p.precioTexto} — ya aparece en su app.
+              <b className="mt-1 block text-flame-100">Aparta {p.precioTexto} en el sobre de {p.entrenador}: no entra en tu cierre.</b>
             </p>
           ))}
           {venta?.deuda && <p className="mx-auto mt-3 max-w-md rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-warn">Quedó debiendo {venta.deuda.texto}</p>}

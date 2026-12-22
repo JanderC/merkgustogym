@@ -12,6 +12,7 @@ import { api } from '../../lib/api';
 import { fecha, hoyISO, hora, money, moneySigned, sumarDias } from '../../lib/format';
 import { fmt, INFO, type Moneda } from '../../lib/monedas';
 import { esc, imprimir, tabla } from '../../lib/imprimir';
+import type { SobrePz } from '../../lib/types';
 
 interface FilaDia {
   metodo: string;
@@ -81,6 +82,14 @@ export interface CierreDia {
       monto: number;
     }>;
   };
+  /** Personalizados: se apartan para los entrenadores y no entran al cierre */
+  personalizados?: {
+    cantidad: number;
+    vendidoRef: number;
+    apartadoRef: number;
+    porMetodo: Array<{ nombre: string; moneda: Moneda; monto: number }>;
+    sobres: SobrePz[];
+  };
   gastos: MovDia[];
   ingresos: MovDia[];
   fueraDeCaja: MovDia[];
@@ -97,6 +106,9 @@ export interface CierreDia {
   sinDeclarar: string[];
 }
 
+const pzTexto = (p: NonNullable<CierreDia['personalizados']>) => p.porMetodo.map((m) => `${fmt(m.monto, m.moneda)} ${m.nombre}`).join(' · ');
+const hayPz = (c: CierreDia) => !!c.personalizados && (c.personalizados.vendidoRef > 0 || c.personalizados.apartadoRef > 0);
+
 const difMoneda = (n: number, m: Moneda) => (n === 0 ? '✓' : `${n > 0 ? '+' : '−'}${fmt(Math.abs(n), m)}`);
 const colorDif = (n: number) => (n < 0 ? 'text-bad' : n > 0 ? 'text-sky-300' : 'text-ok');
 const resultadoTexto = (n: number) => (n === 0 ? 'Cuadrado' : n > 0 ? `Sobró ${money(n)}` : `Faltó ${money(Math.abs(n))}`);
@@ -112,6 +124,11 @@ export function imprimirCierreDia(c: CierreDia) {
     <div class="caja">Entregado<b>${money(c.totales.declaradoRef)}</b>de ${money(c.totales.esperadoRef)} esperado</div>
     <div class="caja">Resultado del día<b class="${c.totales.diferenciaRef < 0 ? 'mal' : 'bien'}">${c.cerrados ? esc(resultadoTexto(c.totales.diferenciaRef)) : 'Sin cierres'}</b></div>
   </div>
+  ${
+    hayPz(c)
+      ? `<p class="nota">🤝 <b>Personalizados: ${money(c.personalizados!.vendidoRef)}</b> (${c.personalizados!.cantidad}) · apartados para los entrenadores, <b>no entran en el cierre</b>${c.personalizados!.porMetodo.length ? ` · ${esc(pzTexto(c.personalizados!))}` : ''}${c.personalizados!.sobres.length ? `<br>${c.personalizados!.sobres.map((s) => `${esc(s.entrenador)}: ${s.montos.map((m) => esc(`${m.texto} ${m.nombre}`)).join(' + ')}`).join(' · ')}` : ''}</p>`
+      : ''
+  }
   <h2>Por método de pago</h2>
   ${tabla(
     ['Método', 'Fondo', 'Cobrado', 'Vueltos', 'Ingresos', 'Gastos', 'Esperado', 'Entregado', 'Sobró / faltó'],
@@ -254,6 +271,22 @@ export function CierreDelDia() {
               {c.abiertos.length > 0 && <p className="text-xs text-flame-400">{c.abiertos.length} abierto(s): {listaCorta(c.abiertos)}</p>}
             </div>
           </div>
+          {hayPz(c) && (
+            <div className="rounded-xl border border-flame-500/25 bg-flame-500/[0.05] p-3 text-sm text-steel-300" data-testid="aviso-pz-dia">
+              🤝 <b className="text-flame-200">Personalizados: {money(c.personalizados!.vendidoRef)}</b> ({c.personalizados!.cantidad}) · se apartan para los entrenadores,{' '}
+              <b className="text-white">no entran en el cierre</b>
+              {c.personalizados!.porMetodo.length > 0 && <span className="text-steel-400"> · {pzTexto(c.personalizados!)}</span>}
+              {c.personalizados!.sobres.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {c.personalizados!.sobres.map((s) => (
+                    <span key={s.entrenador} className="chip border-flame-500/30 text-flame-200">
+                      {s.entrenador}: {s.montos.map((m) => `${m.texto} ${m.nombre}`).join(' + ')}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {c.sinDeclarar.length > 0 && <p className="rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-warn">No declararon lo entregado: {listaCorta(c.sinDeclarar)}</p>}
 
           {/* Por método */}

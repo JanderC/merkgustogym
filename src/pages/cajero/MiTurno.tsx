@@ -7,6 +7,7 @@ import { Field, Loading, Modal, PageHeader, Tabs } from '../../components/ui';
 import { api } from '../../lib/api';
 import { duracion, fechaHora, hora } from '../../lib/format';
 import { useCatalogo, useTurno } from '../../lib/hooks';
+import type { SobrePz } from '../../lib/types';
 import { fmt, INFO, leerMonto, MONEDAS, type Moneda } from '../../lib/monedas';
 import { AbrirTurno } from './Cobrar';
 
@@ -81,10 +82,16 @@ export default function MiTurno() {
           </p>
         </div>
       </div>
+      {(turno.sobres?.length ?? 0) > 0 && (
+        <div className="mx-auto mt-4 max-w-2xl">
+          <Sobres sobres={turno.sobres!} />
+        </div>
+      )}
       {mov && <MovimientoModal tipo={mov} onClose={() => setMov(null)} />}
       {devolucion && <DevolucionModal onClose={() => setDevolucion(false)} />}
       {cerrar && (
         <CerrarTurnoModal
+          sobres={turno.sobres ?? []}
           onClose={() => setCerrar(false)}
           onDone={(r) => {
             setCerrar(false);
@@ -278,7 +285,38 @@ function PagoEntrenador({ onDone }: { onDone: () => void }) {
   );
 }
 
-function CerrarTurnoModal({ onClose, onDone }: { onClose: () => void; onDone: (r: { numero: number; abiertoEn: string; cerradoEn: string }) => void }) {
+/**
+ * Sobres de personalizados: lo que la cajera cobró de personalizados se aparta para cada entrenador.
+ * No entra al cierre: no lo cuenta ni lo declara.
+ */
+export function Sobres({ sobres }: { sobres: SobrePz[] }) {
+  return (
+    <div className="rounded-2xl border border-flame-500/25 bg-flame-500/[0.05] p-4 text-left" data-testid="sobres-pz">
+      <p className="flex items-center gap-2 font-display font-extrabold text-white">
+        <HandCoins className="h-5 w-5 text-flame-400" /> Sobres de personalizados
+      </p>
+      <p className="mt-1 text-sm text-steel-300">
+        Este dinero es de los entrenadores: <b className="text-white">apártalo y no lo cuentes en tu cierre</b>. Se le entrega a cada uno cuando cobra.
+      </p>
+      <div className="mt-3 space-y-2">
+        {sobres.map((s) => (
+          <div key={s.entrenador} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl bg-ink-950/50 px-3 py-2 text-sm" data-testid="sobre">
+            <span className="flex-1 font-bold text-steel-100">
+              {s.entrenador} <span className="text-xs font-normal text-steel-500">· {s.clientes} cliente(s)</span>
+            </span>
+            {s.montos.map((m) => (
+              <span key={`${m.metodo}${m.moneda}`} className="tnum font-bold text-flame-200">
+                {m.texto} <span className="text-xs font-normal text-steel-400">{m.nombre}</span>
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CerrarTurnoModal({ sobres, onClose, onDone }: { sobres: SobrePz[]; onClose: () => void; onDone: (r: { numero: number; abiertoEn: string; cerradoEn: string }) => void }) {
   const qc = useQueryClient();
   const { data: cat } = useCatalogo();
   const [montos, setMontos] = useState<Record<string, string>>({});
@@ -325,6 +363,12 @@ function CerrarTurnoModal({ onClose, onDone }: { onClose: () => void; onDone: (r
         <ShieldCheck className="h-5 w-5 shrink-0 text-flame-500" />
         <p>Cuenta el dinero de cada moneda por separado y escribe cuánto entregas. Para transferencias, escribe lo que viste entrar. Deja en blanco lo que no tengas: el sistema compara y se lo informa a administración.</p>
       </div>
+      {sobres.length > 0 && (
+        <div className="mb-5">
+          <Sobres sobres={sobres} />
+          <p className="mt-2 text-xs text-steel-400">Lo de los sobres (también lo que entró por transferencia o pago móvil) NO lo sumes en lo que entregas.</p>
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         {MONEDAS.map((mon) => {
           const mets = (cat?.metodos ?? []).filter((mt) => mt.monedas.includes(mon));

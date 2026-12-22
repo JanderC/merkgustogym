@@ -116,7 +116,6 @@ export function ClientesCoach() {
                   {c.rutina && ` · ${c.rutina}`}
                 </p>
                 {c.vigente && <PagoSemana etiqueta="Plan" pagoEl={c.pagoEl} monto={c.pagoTexto} semana={c.semana} className="mt-0.5" />}
-                {c.personalizado && c.personalizado.estado !== 'vencido' && <PagoSemana etiqueta="Personalizado" pagoEl={c.personalizado.ultimoPago?.fecha} monto={c.personalizado.ultimoPago?.precioTexto} semana={c.personalizado.semana} />}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {c.personalizado && <EstadoPz estado={c.personalizado.estado} texto={`Personalizado: ${c.personalizado.texto}`} />}
                   {c.entrenosSemana > 0 && (
@@ -317,11 +316,9 @@ export function ClienteDetalle() {
           <span className="font-bold text-steel-100">Personalizado contigo</span>
           <EstadoPz estado={f.personalizado.estado} />
           <span className="text-sm text-steel-400">
-            {f.personalizado.texto}
-            {f.personalizado.hasta && ` · pagado hasta ${fecha(f.personalizado.hasta)}`}
-            {f.personalizado.ultimoPago && ` · último pago ${fecha(f.personalizado.ultimoPago.fecha)} (${f.personalizado.ultimoPago.duracion})`}
+            {f.personalizado.estado === 'pagado' ? 'Pagó · todavía no lo has cobrado' : f.personalizado.texto}
+            {f.personalizado.estado === 'pagado' && f.personalizado.pendienteTexto && ` · ${f.personalizado.pendienteTexto}`}
           </span>
-          <PagoSemana pagoEl={f.personalizado.ultimoPago?.fecha} semana={f.personalizado.semana} className="w-full" />
         </Link>
       )}
 

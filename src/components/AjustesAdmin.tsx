@@ -1,8 +1,8 @@
 /**
  * Ajustes que NO pasan por caja:
  *  • Asignar un personalizado: buscar al cliente, elegir entrenador y cobrarlo en caja
- *    (o, solo administración, registrarlo sin cobro con sus fechas).
- *  • Editar una membresía o un personalizado (fechas / plan): solo dueño y administración.
+ *    (o, solo administración, registrarlo sin cobro: queda pagado hasta que el entrenador cobre).
+ *  • Editar una membresía (fechas / plan) y corregir un personalizado (precio, entrenador): solo dueño y administración.
  * Nada de esto crea ventas ni cambia los totales de la caja; todo queda en la auditoría.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fecha, finPlan, hoyISO, periodoPersonalizado, sumarDias } from '../lib/format';
+import { fecha, finPlan, hoyISO, sumarDias } from '../lib/format';
 import { useCatalogo } from '../lib/hooks';
 import { fmt, leerMonto, type Moneda } from '../lib/monedas';
 import type { MembresiaCliente, PersonalizadoSocio, Plan, SocioLista } from '../lib/types';
@@ -203,65 +203,55 @@ function CambiarFechas({ socioId, m, onClose, onDone }: { socioId: string; m: Me
   );
 }
 
-// ═════════════ Editar fechas de un personalizado ═════════════
+// ═════════════ Quitar un personalizado registrado sin cobro ═════════════
 
-export function EditarPersonalizadoModal({ p, onClose, onDone }: { p: PersonalizadoSocio; onClose: () => void; onDone: () => void }) {
-  const u = p.ultimo!;
-  const [inicio, setInicio] = useState(u.fechaInicio.slice(0, 10));
-  const [fin, setFin] = useState(u.fechaFin.slice(0, 10));
+export function QuitarSinCobroModal({ id, cliente, entrenador, onClose, onDone }: { id: number; cliente: string; entrenador: string; onClose: () => void; onDone: () => void }) {
   const [motivo, setMotivo] = useState('');
   const g = useMutation({
-    mutationFn: () => api(`/personalizados/${u.id}`, { method: 'PUT', body: { fechaInicio: inicio, fechaFin: fin, motivo } }),
-    onSuccess: () => (toast.success('Fechas del personalizado actualizadas'), onDone(), onClose()),
+    mutationFn: () => api(`/personalizados/${id}/quitar`, { body: { motivo } }),
+    onSuccess: () => (toast.success('Personalizado quitado'), onDone(), onClose()),
     onError: (e: Error) => toast.error(e.message),
   });
-  const cambio = inicio !== u.fechaInicio.slice(0, 10) || fin !== u.fechaFin.slice(0, 10);
   return (
     <Modal
-      title={`Personalizado con ${p.entrenador}`}
+      title={`Quitar personalizado · ${cliente}`}
       size="sm"
       onClose={onClose}
       footer={
-        <button className="btn-primary" disabled={!cambio || fin < inicio || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
-          <Check className="h-4 w-4" /> Guardar fechas
+        <button className="btn-primary" disabled={motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
+          <Check className="h-4 w-4" /> Quitarlo
         </button>
       }
     >
-      <AvisoSinCaja>Solo cambian las fechas de este periodo. Lo cobrado y lo que le toca al entrenador quedan igual. Queda en la auditoría.</AvisoSinCaja>
-      <div className="grid gap-4">
-        <Fechas inicio={inicio} fin={fin} setInicio={setInicio} setFin={setFin} />
-        <Field label="Motivo del cambio">
-          <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. empezó una semana después" />
-        </Field>
-      </div>
+      <AvisoSinCaja>Se registró sin cobro con {entrenador}. Al quitarlo vuelve a “No ha pagado”. Queda en la auditoría.</AvisoSinCaja>
+      <Field label="Motivo">
+        <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. se registró al cliente equivocado" />
+      </Field>
     </Modal>
   );
 }
 
 // ═════════════ Corregir el cobro de un personalizado ═════════════
 
-type PeriodoPz = NonNullable<PersonalizadoSocio['periodos']>[number];
+type PeriodoPz = PersonalizadoSocio['periodos'][number];
 
-/** La cajera marcó "mes" y pagaron la semana (o al revés): corrige el ticket, el cierre y lo del entrenador. */
+/** La cajera marcó el precio que no era: corrige el ticket, lo apartado y lo que le toca al entrenador. */
 export function CorregirCobroPzModal({ p, x, onClose, onDone }: { p: PersonalizadoSocio; x: PeriodoPz; onClose: () => void; onDone: () => void }) {
   const moneda = (x.moneda ?? 'COP') as Moneda;
-  const [periodo, setPeriodo] = useState<'semanas' | 'meses'>(x.tipoDuracion === 'meses' ? 'semanas' : 'meses');
-  const [cantidad, setCantidad] = useState(1);
+  const { data: cat } = useCatalogo();
+  const e = cat?.entrenadores?.find((y) => y.id === p.entrenadorId);
+  const precios = [...new Set((e?.tarifas?.length ? e.tarifas.map((t) => t.precio) : [e?.mensual ?? 0, e?.semanal ?? 0]).filter((n) => n > 0))].sort((a, b) => a - b);
   const [precio, setPrecio] = useState('');
-  const sugerido = periodoPersonalizado({ tipoDuracion: periodo, cantidad }, x.fechaInicio.slice(0, 10));
-  const [fechas, setFechas] = useState<{ inicio: string; fin: string } | null>(null);
-  const inicio = fechas?.inicio ?? sugerido.inicio;
-  const fin = fechas?.fin ?? sugerido.fin;
   const [motivo, setMotivo] = useState('');
   const monto = leerMonto(precio);
   const g = useMutation({
-    mutationFn: () => api<{ ticket: number; diferenciaTexto: string; diferencia: number }>(`/personalizados/${x.id}/cobro`, { method: 'PUT', body: { periodo, cantidad, precio: monto, fechaInicio: inicio, fechaFin: fin, motivo } }),
+    mutationFn: () => api<{ ticket: number; diferenciaTexto: string; diferencia: number }>(`/personalizados/${x.id}/cobro`, { method: 'PUT', body: { precio: monto, motivo } }),
     onSuccess: (r) => {
-      toast.success(`Ticket #${r.ticket} corregido`, { description: `${r.diferencia < 0 ? 'Se descontaron' : 'Se sumaron'} ${r.diferenciaTexto.replace('-', '')} del cierre de caja y de lo que le toca al entrenador.` });
+      toast.success(`Ticket #${r.ticket} corregido`, { description: `${r.diferencia < 0 ? 'Se descontaron' : 'Se sumaron'} ${r.diferenciaTexto.replace('-', '')} de lo apartado y de lo que le toca al entrenador.` });
       onDone();
       onClose();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (er: Error) => toast.error(er.message),
   });
   return (
     <Modal
@@ -269,50 +259,42 @@ export function CorregirCobroPzModal({ p, x, onClose, onDone }: { p: Personaliza
       size="sm"
       onClose={onClose}
       footer={
-        <button className="btn-primary" disabled={x.liquidado || monto <= 0 || fin < inicio || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
+        <button className="btn-primary" disabled={x.liquidado || monto <= 0 || monto === x.precio || motivo.trim().length < 3 || g.isPending} onClick={() => g.mutate()}>
           <Check className="h-4 w-4" /> Guardar corrección
         </button>
       }
     >
       <div className="mb-4 rounded-xl bg-white/[0.03] p-3 text-sm text-steel-300">
-        Se cobró: <b className="text-white">{x.duracion}</b>
-        {x.precio !== undefined && <> por <b className="text-white">{fmt(x.precio, moneda)}</b></>}
+        Se cobró: <b className="text-white">{x.precio !== undefined ? fmt(x.precio, moneda) : 'personalizado'}</b>
         {x.ticket && <> · ticket #{x.ticket}</>}
       </div>
       {x.liquidado ? (
         <p className="rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-warn">
-          Este personalizado ya se le pagó al entrenador. Anula primero esa liquidación en <b>Pagos</b>, corrige el cobro aquí y vuelve a liquidar.
+          Este personalizado ya lo cobró el entrenador. Anula primero esa liquidación en <b>Pagos</b>, corrige el cobro aquí y vuelve a liquidar.
         </p>
       ) : (
-        <AvisoSinCaja>Cambia el ticket: el cierre de caja de ese día y lo que le toca al entrenador quedan con lo que de verdad se cobró. Queda en la auditoría.</AvisoSinCaja>
+        <AvisoSinCaja>Cambia el ticket: lo apartado para el entrenador y lo que le toca quedan con lo que de verdad se cobró. Queda en la auditoría.</AvisoSinCaja>
       )}
       <div className="grid gap-4">
-        <Field label="Lo que realmente pagó">
-          <Tabs
-            value={periodo}
-            onChange={(v) => (setPeriodo(v), setFechas(null))}
-            items={[
-              { value: 'semanas' as const, label: 'Por semana' },
-              { value: 'meses' as const, label: 'Por mes' },
-            ]}
-          />
+        <Field label={`Lo que realmente pagó (${moneda})`}>
+          {precios.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {precios.map((n) => (
+                <button key={n} type="button" onClick={() => setPrecio(String(n))} className={cx('chip', monto === n ? 'border-flame-500 bg-flame-500 text-ink-950' : 'border-white/10 text-steel-300 hover:border-white/25')}>
+                  {fmt(n, moneda)}
+                </button>
+              ))}
+            </div>
+          )}
+          <input className="input tnum" inputMode="decimal" value={precio} onChange={(ev) => setPrecio(ev.target.value)} placeholder="Ej. 25.000" />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={periodo === 'semanas' ? 'Semanas' : 'Meses'}>
-            <input className="input tnum" type="number" min={1} max={24} value={cantidad} onChange={(e) => (setCantidad(Math.max(1, Math.min(24, Number(e.target.value) || 1))), setFechas(null))} />
-          </Field>
-          <Field label={`Monto que pagó (${moneda})`}>
-            <input className="input tnum" inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Ej. 25.000" />
-          </Field>
-        </div>
-        <Fechas inicio={inicio} fin={fin} setInicio={(v) => setFechas({ inicio: v, fin })} setFin={(v) => setFechas({ inicio, fin: v })} />
         {monto > 0 && x.precio !== undefined && monto !== x.precio && (
           <p className="text-sm text-steel-300">
-            {monto < x.precio ? 'Se descuentan' : 'Se suman'} <b className="text-white">{fmt(Math.abs(monto - x.precio), moneda)}</b> del cierre de caja de ese día.
+            {monto < x.precio ? 'Se descuentan' : 'Se suman'} <b className="text-white">{fmt(Math.abs(monto - x.precio), moneda)}</b> del ticket y de lo apartado.
           </p>
         )}
         <Field label="Motivo del cambio">
-          <input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. pagó la semana y se marcó el mes" />
+          <input className="input" value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Ej. pagó el precio de estudiante y se marcó el normal" />
         </Field>
       </div>
     </Modal>
@@ -346,12 +328,12 @@ export function CambiarEntrenadorPzModal({ p, x, onClose, onDone }: { p: Persona
       }
     >
       <div className="mb-4 rounded-xl bg-white/[0.03] p-3 text-sm text-steel-300">
-        {x.duracion} · {fecha(x.fechaInicio)} → {fecha(x.fechaFin)}
+        Personalizado{x.precioTexto ? ` · ${x.precioTexto}` : ''}
         {x.ticket && <> · ticket #{x.ticket}</>}
       </div>
       {x.liquidado ? (
         <p className="rounded-xl border border-warn/30 bg-warn/[0.07] p-3 text-sm text-warn">
-          Este personalizado ya se le pagó a {p.entrenador}. Anula primero esa liquidación en <b>Pagos</b>, cámbialo aquí y vuelve a liquidar.
+          Este personalizado ya lo cobró {p.entrenador}. Anula primero esa liquidación en <b>Pagos</b>, cámbialo aquí y vuelve a liquidar.
         </p>
       ) : (
         <AvisoSinCaja>El cobro no cambia. Sale de la lista de {p.entrenador} y lo que le toca pasa al entrenador que elijas. Queda en la auditoría y en los avisos.</AvisoSinCaja>
@@ -392,8 +374,6 @@ export function AsignarPersonalizadoModal({ socioInicial, onClose }: { socioInic
   const [socio, setSocio] = useState(socioInicial ?? null);
   const [ent, setEnt] = useState<string | null>(null);
   const [modo, setModo] = useState<Modo>('cobrar');
-  const [inicio, setInicio] = useState(hoyISO());
-  const [fin, setFin] = useState(finPlan({ tipoDuracion: 'meses', cantidad: 1 }, hoyISO()));
   const [motivo, setMotivo] = useState('');
   const entrenadores = cat?.entrenadores ?? [];
   const e = entrenadores.find((x) => x.id === ent);
@@ -404,12 +384,12 @@ export function AsignarPersonalizadoModal({ socioInicial, onClose }: { socioInic
   };
   const soloAsignar = useMutation({
     mutationFn: () => api(`/socios/${socio!.id}/entrenador`, { method: 'PUT', body: { entrenadorId: ent } }),
-    onSuccess: () => (toast.success(`${socio!.nombre} quedó con ${e?.nombre}. Ya aparece en su app y en "Sin pagar".`), refrescar(), onClose()),
+    onSuccess: () => (toast.success(`${socio!.nombre} quedó con ${e?.nombre}. Ya aparece en su app y en "No han pagado".`), refrescar(), onClose()),
     onError: (er: Error) => toast.error(er.message),
   });
   const sinCobro = useMutation({
-    mutationFn: () => api('/personalizados/sin-cobro', { body: { socioId: socio!.id, entrenadorId: ent, fechaInicio: inicio, fechaFin: fin, motivo } }),
-    onSuccess: () => (toast.success(`Personalizado registrado sin cobro hasta el ${fecha(fin)}`), refrescar(), onClose()),
+    mutationFn: () => api('/personalizados/sin-cobro', { body: { socioId: socio!.id, entrenadorId: ent, motivo } }),
+    onSuccess: () => (toast.success('Personalizado registrado sin cobro', { description: `Queda como pagado hasta que ${e?.nombre ?? 'el entrenador'} cobre.` }), refrescar(), onClose()),
     onError: (er: Error) => toast.error(er.message),
   });
 
@@ -425,7 +405,7 @@ export function AsignarPersonalizadoModal({ socioInicial, onClose }: { socioInic
         </button>
       </>
     ) : (
-      <button className="btn-primary" disabled={!listo || fin < inicio || motivo.trim().length < 3 || sinCobro.isPending} onClick={() => sinCobro.mutate()}>
+      <button className="btn-primary" disabled={!listo || motivo.trim().length < 3 || sinCobro.isPending} onClick={() => sinCobro.mutate()}>
         <Check className="h-4 w-4" /> Registrar sin cobro
       </button>
     );
@@ -469,9 +449,7 @@ export function AsignarPersonalizadoModal({ socioInicial, onClose }: { socioInic
                   <EntrenadorAvatar e={x} size={38} />
                   <div className="min-w-0">
                     <p className="truncate font-bold text-steel-100">{x.nombre}</p>
-                    <p className="truncate text-xs text-steel-500">
-                      {fmt(x.mensual, x.moneda)} al mes{x.semanal ? ` · ${fmt(x.semanal, x.moneda)} sem.` : ''}
-                    </p>
+                    <p className="truncate text-xs text-steel-500">{[...new Set((x.tarifas?.length ? x.tarifas.map((t) => t.precio) : [x.mensual, x.semanal ?? 0]).filter((n) => n > 0))].sort((a, b) => a - b).map((n) => fmt(n, x.moneda)).join(' · ')}</p>
                   </div>
                 </button>
               ))}
@@ -485,7 +463,7 @@ export function AsignarPersonalizadoModal({ socioInicial, onClose }: { socioInic
             <div className="grid gap-2 sm:grid-cols-2">
               {(
                 [
-                  { v: 'cobrar', t: 'Cobrar en caja', d: 'Lo normal: se cobra y suma a la caja', icon: ShoppingCart },
+                  { v: 'cobrar', t: 'Cobrar en caja', d: 'Lo normal: se cobra y se aparta para el entrenador', icon: ShoppingCart },
                   { v: 'sin_cobro', t: 'Sin cobro', d: 'Ya pagó antes, cortesía o corrección', icon: CalendarRange },
                 ] as const
               ).map((o) => (
@@ -507,20 +485,8 @@ export function AsignarPersonalizadoModal({ socioInicial, onClose }: { socioInic
 
         {modo === 'sin_cobro' && gestion && (
           <div>
-            <AvisoSinCaja>No suma a la caja ni le genera pago al entrenador. Queda registrado en la auditoría con tu nombre.</AvisoSinCaja>
-            <Fechas inicio={inicio} fin={fin} setInicio={setInicio} setFin={setFin} />
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {[
-                ['1 semana', { tipoDuracion: 'semanas', cantidad: 1 }],
-                ['1 mes', { tipoDuracion: 'meses', cantidad: 1 }],
-                ['3 meses', { tipoDuracion: 'meses', cantidad: 3 }],
-              ].map(([l, d]) => (
-                <button key={l as string} type="button" className="chip border-white/10 text-steel-300 hover:border-flame-500/40" onClick={() => setFin(finPlan(d as Parameters<typeof finPlan>[0], inicio))}>
-                  {l as string}
-                </button>
-              ))}
-            </div>
-            <Field label="Motivo" className="mt-4">
+            <AvisoSinCaja>No suma a la caja ni le genera dinero al entrenador. Queda como pagado hasta que el entrenador cobre. Queda en la auditoría con tu nombre.</AvisoSinCaja>
+            <Field label="Motivo">
               <input className="input" value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Ej. pagó en efectivo al entrenador antes del sistema" />
             </Field>
           </div>
@@ -530,7 +496,7 @@ export function AsignarPersonalizadoModal({ socioInicial, onClose }: { socioInic
           <p className="flex items-center gap-2 text-sm text-steel-400">
             <Award className="h-4 w-4 text-flame-400" />
             <span>
-              <b className="text-steel-200">Ir a cobrar</b> abre la caja con el personalizado ya puesto. <b className="text-steel-200">Solo asignar</b> lo deja como su cliente (aparece en “Sin pagar”).
+              <b className="text-steel-200">Ir a cobrar</b> abre la caja con el personalizado ya puesto. <b className="text-steel-200">Solo asignar</b> lo deja como su cliente (aparece en “No han pagado”).
             </span>
           </p>
         )}

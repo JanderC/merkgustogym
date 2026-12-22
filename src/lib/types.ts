@@ -87,25 +87,34 @@ export interface SocioDetalle {
   entrenadorId?: string | null;
 }
 
-export type EstadoPersonalizado = 'al_dia' | 'vence' | 'vencido' | 'debe' | 'por_empezar' | 'sin_pago';
+/** pagado: el entrenador todavía no ha cobrado · debe: pagó una parte · sin_pago: no ha pagado (sin fechas) */
+export type EstadoPersonalizado = 'pagado' | 'debe' | 'sin_pago';
+
+/** Un personalizado pagado (sin fechas). precio/precioTexto solo los ve administración. */
+export interface PzPagado {
+  id: number;
+  fecha: string;
+  ticket: number | null;
+  precio?: number;
+  moneda: Moneda;
+  precioTexto?: string;
+  sinCobro: boolean;
+  /** Ya entró en la liquidación del entrenador (él ya cobró) */
+  liquidado: boolean;
+}
 
 export interface PersonalizadoSocio {
   entrenadorId: string;
   entrenador: string;
   estado: EstadoPersonalizado;
   estadoTexto: string;
-  desde: string | null;
-  hasta: string | null;
-  diasRestantes: number;
   deudaTexto: string | null;
-  /** Último periodo registrado (el que la administración puede corregir) */
-  ultimo: { id: number; fechaInicio: string; fechaFin: string } | null;
-  sinCobro: boolean;
-  /** En qué semana va de lo pagado */
-  semana?: { semana: number; de: number } | null;
-  pagoEl?: string | null;
-  /** Cada personalizado que ha pagado, con su inicio y vencimiento (el más reciente primero) */
-  periodos?: Array<{ id: number; fecha: string; precioTexto?: string; duracion: string; fechaInicio: string; fechaFin: string; ticket: number | null; sinCobro: boolean; tipoDuracion?: 'semanas' | 'meses'; cantidad?: number; precio?: number; moneda?: Moneda; liquidado?: boolean }>;
+  /** Pagados que el entrenador todavía no ha cobrado (el más reciente primero) */
+  pendientes: PzPagado[];
+  pendienteTexto: string | null;
+  pagoEl: string | null;
+  /** Historial con ese entrenador */
+  periodos: PzPagado[];
 }
 
 /** Entrenador que se puede cobrar como personalizado en caja. */
@@ -188,6 +197,15 @@ export interface TurnoCiego {
   id: string;
   numero: number;
   abiertoEn: string;
+  /** Sobres de personalizados que ella cobró: se apartan y no entran a su cierre */
+  sobres?: SobrePz[];
+}
+
+/** Lo apartado para un entrenador (personalizados), por método y moneda. */
+export interface SobrePz {
+  entrenador: string;
+  clientes: number;
+  montos: Array<{ metodo: string; nombre: string; moneda: Moneda; monto: number; texto: string }>;
 }
 
 export interface FilaArqueo {
@@ -199,6 +217,8 @@ export interface FilaArqueo {
   ingresos: number;
   egresos: number;
   fondo: number;
+  /** Personalizados apartados para los entrenadores: no entran a lo esperado */
+  personalizados?: number;
   esperado: number;
   declarado: number;
   diferencia: number;

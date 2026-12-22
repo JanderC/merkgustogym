@@ -5,13 +5,12 @@ import type { EstadoPersonalizado } from '../../lib/types';
 export interface PersonalizadoCoach {
   estado: EstadoPersonalizado;
   texto: string;
-  desde: string | null;
-  hasta: string | null;
-  diasRestantes: number;
   deudaTexto: string | null;
-  ultimoPago: { fecha: string; duracion: string; precioTexto: string; tipoDuracion?: string; inicio?: string; fin?: string } | null;
-  /** En qué semana va de lo que tiene pagado */
-  semana?: { semana: number; de: number } | null;
+  /** Cuántos pagados todavía no ha cobrado */
+  pagados: number;
+  pagoEl: string | null;
+  pendienteTexto: string | null;
+  ultimoPago: { fecha: string } | null;
 }
 
 export interface Alerta {
